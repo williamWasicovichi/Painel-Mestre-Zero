@@ -1,0 +1,1500 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ficha D&D 5e</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <!-- TELA 1: LOBBY DE PERSONAGENS -->
+    <div id="view-lobby" class="lobby-container">
+        <header class="lobby-header">
+            <div>
+                <h1>MEUS PERSONAGENS</h1>
+                <span class="label-xs">D&D 5E (2014 • PHB / DMG / XGE / TCE • MULTICLASSE)</span>
+            </div>
+            <div class="lobby-create-bar">
+                <button type="button" class="btn-outline" id="btn-import-char">IMPORTAR FICHA</button>
+                <input type="file" id="import-char-file" accept=".json" class="hidden">
+                <button type="button" class="btn-outline" id="btn-new-char">+ FICHA EM BRANCO</button>
+                <button type="button" class="btn-small" id="btn-open-wizard">★ CRIAR PERSONAGEM</button>
+            </div>
+        </header>
+        <div id="lobby-grid" class="lobby-grid"></div>
+    </div>
+
+    <!-- TELA 1.5: CRIADOR DE PERSONAGEM (PASSO A PASSO) -->
+    <div id="view-wizard" class="wizard-container hidden">
+        <header class="wizard-header">
+            <div>
+                <h1>CRIADOR DE PERSONAGEM</h1>
+                <span class="label-xs">NÍVEL 1 • REGRAS 2014 + TASHA'S CAULDRON</span>
+            </div>
+            <button type="button" class="btn-outline" id="btn-wizard-cancel">← VOLTAR AO LOBBY</button>
+        </header>
+
+        <nav class="wizard-steps-nav" id="wizard-steps-nav">
+            <button type="button" class="wiz-step-tab active" data-step="1">1. IDENTIDADE & RAÇA</button>
+            <button type="button" class="wiz-step-tab" data-step="2">2. ANTECEDENTE</button>
+            <button type="button" class="wiz-step-tab" data-step="3">3. CLASSE</button>
+            <button type="button" class="wiz-step-tab" data-step="4">4. ATRIBUTOS</button>
+            <button type="button" class="wiz-step-tab" data-step="5">5. EQUIPAMENTO & RESUMO</button>
+        </nav>
+
+        <div class="wizard-body ddb-box">
+            <!-- PASSO 1: IDENTIDADE E RAÇA -->
+            <section class="wiz-pane active" id="wiz-step-1">
+                <div class="wiz-grid-2">
+                    <div class="wiz-field">
+                        <label class="label-xs" for="wiz-name">NOME DO PERSONAGEM</label>
+                        <input type="text" id="wiz-name" class="wiz-input" placeholder="Ex: Thorin, Lyra, Kael...">
+                    </div>
+                    <div class="wiz-field wiz-toggle-box">
+                        <label class="hb-check">
+                            <input type="checkbox" id="wiz-tasha-toggle">
+                            <span><strong>Regra Opcional do Tasha's:</strong> Realocar bônus raciais livremente</span>
+                        </label>
+                        <span class="wiz-hint">Permite distribuir os bônus de atributo da raça em qualquer atributo (sem repetir).</span>
+                    </div>
+                </div>
+
+                <div class="wiz-grid-3">
+                    <div class="wiz-field">
+                        <label class="label-xs" for="wiz-race-select">RAÇA / ORIGEM</label>
+                        <select id="wiz-race-select" class="wiz-select"></select>
+                    </div>
+                    <div class="wiz-field hidden" id="wiz-subrace-wrap">
+                        <label class="label-xs" for="wiz-subrace-select">SUB-RAÇA / VARIANTE</label>
+                        <select id="wiz-subrace-select" class="wiz-select"></select>
+                    </div>
+                    <div class="wiz-field hidden" id="wiz-size-wrap">
+                        <label class="label-xs" for="wiz-size-select">TAMANHO</label>
+                        <select id="wiz-size-select" class="wiz-select">
+                            <option value="Médio">Médio</option>
+                            <option value="Pequeno">Pequeno</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="wiz-racial-bonuses-container" class="wiz-subpanel hidden"></div>
+                <div id="wiz-race-preview" class="wiz-preview-box"></div>
+            </section>
+
+            <!-- PASSO 2: ANTECEDENTE -->
+            <section class="wiz-pane hidden" id="wiz-step-2">
+                <div class="wiz-field">
+                    <label class="label-xs" for="wiz-bg-select">ANTECEDENTE (BACKGROUND)</label>
+                    <select id="wiz-bg-select" class="wiz-select"></select>
+                </div>
+
+                <div id="wiz-bg-preview" class="wiz-preview-box" style="margin-top:10px;"></div>
+            </section>
+
+            <!-- PASSO 3: CLASSE, SUBCLASSE (SE NVL 1) E PERÍCIAS -->
+            <section class="wiz-pane hidden" id="wiz-step-3">
+                <div class="wiz-grid-2">
+                    <div class="wiz-field">
+                        <label class="label-xs" for="wiz-class-select">CLASSE</label>
+                        <select id="wiz-class-select" class="wiz-select"></select>
+                    </div>
+                    <div class="wiz-field hidden" id="wiz-subclass-wrap">
+                        <label class="label-xs" id="wiz-subclass-label" for="wiz-subclass-select">SUBCLASSE</label>
+                        <select id="wiz-subclass-select" class="wiz-select"></select>
+                    </div>
+                </div>
+
+                <div id="wiz-class-preview" class="wiz-preview-box" style="margin-top:10px;"></div>
+                <div id="wiz-subclass-preview" class="wiz-preview-box hidden" style="margin-top:8px;"></div>
+
+                <div class="wiz-subpanel" style="margin-top:12px;">
+                    <div class="section-bar">
+                        <span class="section-title">PERÍCIAS PROFICIENTES</span>
+                        <span id="wiz-skills-counter" class="rest-counter-pill">0 / 2 escolhidas</span>
+                    </div>
+                    <p class="wiz-hint" id="wiz-skills-hint">Perícias concedidas por Raça e Antecedente já vêm marcadas automaticamente.</p>
+                    <div id="wiz-skills-grid" class="wiz-skills-grid"></div>
+                </div>
+            </section>
+
+            <!-- PASSO 4: ATRIBUTOS (5 MÉTODOS: MESA, 4d6, MATRIZ PADRÃO, COMPRA DE PONTOS E MANUAL) -->
+            <section class="wiz-pane hidden" id="wiz-step-4">
+                <div class="wiz-mode-bar">
+                    <button type="button" class="act-filter-btn active" data-wiz-score-mode="roll">🎲 MESA (1d6 + 10)</button>
+                    <button type="button" class="act-filter-btn" data-wiz-score-mode="4d6">🎲 OFICIAL (4d6)</button>
+                    <button type="button" class="act-filter-btn" data-wiz-score-mode="standard">📊 MATRIZ PADRÃO</button>
+                    <button type="button" class="act-filter-btn" data-wiz-score-mode="pointbuy">⚖️ COMPRA DE PONTOS</button>
+                    <button type="button" class="act-filter-btn" data-wiz-score-mode="manual">✎ MANUAL</button>
+                </div>
+
+                <!-- PAINEL AUXILIAR (MATRIZ PADRÃO / COMPRA DE PONTOS) -->
+                <div id="wiz-score-info-panel" class="wiz-subpanel hidden"></div>
+
+                <!-- PAINEL DE ROLAGEM (1d6 + 10 OU 4d6 DESCARTA O MENOR) -->
+                <div id="wiz-roll-panel" class="wiz-subpanel">
+                    <div class="section-bar">
+                        <span class="section-title" id="wiz-roll-panel-title">CONJUNTOS ROLADOS (CADA DADO = 1d6 + 10)</span>
+                        <button type="button" class="btn-small" id="btn-wiz-roll-sets">🎲 ROLAR 3 CONJUNTOS</button>
+                    </div>
+                    <p class="wiz-hint" id="wiz-roll-panel-hint">Role 3 conjuntos de 6 valores, escolha o conjunto que preferir e distribua os números nos atributos abaixo.</p>
+                    <div id="wiz-roll-sets-container" class="wiz-roll-sets-grid"></div>
+                </div>
+
+                <!-- GRADE DE DISTRIBUIÇÃO DOS 6 ATRIBUTOS -->
+                <div id="wiz-scores-grid" class="wiz-scores-grid"></div>
+            </section>
+
+            <!-- PASSO 5: EQUIPAMENTO INICIAL E RESUMO -->
+            <section class="wiz-pane hidden" id="wiz-step-5">
+                <div class="wiz-subpanel">
+                    <div class="section-bar">
+                        <span class="section-title">EQUIPAMENTO INICIAL DA CLASSE</span>
+                    </div>
+                    <div id="wiz-equipment-choices" class="wiz-equip-grid"></div>
+                </div>
+
+                <div class="wiz-subpanel" style="margin-top:12px;">
+                    <div class="section-bar">
+                        <span class="section-title">RESUMO DO PERSONAGEM</span>
+                    </div>
+                    <div id="wiz-summary-card" class="wiz-summary-card"></div>
+                </div>
+            </section>
+        </div>
+
+        <footer class="wizard-footer">
+            <button type="button" class="btn-outline" id="btn-wiz-prev">← ANTERIOR</button>
+            <div class="wizard-footer-right">
+                <button type="button" class="btn-small" id="btn-wiz-next">PRÓXIMO →</button>
+                <button type="button" class="btn-small btn-wiz-finish hidden" id="btn-wiz-finish">★ CRIAR FICHA</button>
+            </div>
+        </footer>
+    </div>
+    <!-- TELA 2: FICHA DO PERSONAGEM -->
+    <div id="view-sheet" class="ddb-sheet hidden">
+        <!-- BARRA SUPERIOR -->
+        <header class="top-bar">
+            <div class="char-identity">
+                <div class="header-row-1">
+                    <button type="button" class="btn-outline btn-back-compact" id="btn-back-lobby" title="Voltar ao Lobby">←</button>
+                    <div class="avatar" id="char-avatar">⚔️</div>
+                    <input type="text" id="char-name" class="char-name" placeholder="Nome do Personagem">
+                    <button type="button" class="btn-rules-gear" id="btn-open-rules" title="Regras Opcionais da Ficha (Peso, Sobrecarga e Munição)" aria-label="Regras Opcionais">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="3"></circle>
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                        </svg>
+                    </button>
+                </div>
+
+                <div class="char-meta">
+                    <div class="char-sub header-row-2">
+                        <input type="text" id="char-race" class="char-sub-input" placeholder="Raça">
+                        <span class="char-sub-sep">•</span>
+                        <select id="char-class" class="char-sub-select" title="Clique para alterar a Classe"></select>
+                        <span class="char-sub-sep" id="char-subclass-sep">•</span>
+                        <select id="char-subclass" class="char-sub-select" title="Clique para escolher ou alterar a Subclasse"></select>
+                        <span id="char-multiclass-summary" class="char-multiclass-summary hidden" title="Classes da Multiclasse"></span>
+                        <span class="char-sub-sep">•</span>
+                        <span class="char-lvl-label">NVL</span>
+                        <input type="number" id="char-level" class="input-mini" placeholder="1" min="1" max="20">
+                        <button type="button" class="btn-levelup-d20 hidden" id="btn-open-levelup" title="XP suficiente! Clique para subir de nível">
+                            <svg viewBox="0 0 36 36" width="26" height="26" aria-hidden="true">
+                                <defs>
+                                    <linearGradient id="d20GoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                        <stop offset="0%" stop-color="#fde68a"/>
+                                        <stop offset="45%" stop-color="#f59e0b"/>
+                                        <stop offset="100%" stop-color="#b45309"/>
+                                    </linearGradient>
+                                </defs>
+                                <polygon points="18,2 32,10 32,26 18,34 4,26 4,10" fill="url(#d20GoldGrad)" stroke="#fef08a" stroke-width="1.3"/>
+                                <polygon points="18,7.5 28.5,24.5 7.5,24.5" fill="rgba(255,255,255,0.16)" stroke="#78350f" stroke-width="0.9"/>
+                                <line x1="18" y1="2" x2="18" y2="7.5" stroke="#78350f" stroke-width="0.9"/>
+                                <line x1="32" y1="10" x2="18" y2="7.5" stroke="#78350f" stroke-width="0.8"/>
+                                <line x1="4" y1="10" x2="18" y2="7.5" stroke="#78350f" stroke-width="0.8"/>
+                                <line x1="32" y1="10" x2="28.5" y2="24.5" stroke="#78350f" stroke-width="0.8"/>
+                                <line x1="4" y1="10" x2="7.5" y2="24.5" stroke="#78350f" stroke-width="0.8"/>
+                                <line x1="32" y1="26" x2="28.5" y2="24.5" stroke="#78350f" stroke-width="0.9"/>
+                                <line x1="4" y1="26" x2="7.5" y2="24.5" stroke="#78350f" stroke-width="0.9"/>
+                                <line x1="18" y1="34" x2="28.5" y2="24.5" stroke="#78350f" stroke-width="0.8"/>
+                                <line x1="18" y1="34" x2="7.5" y2="24.5" stroke="#78350f" stroke-width="0.8"/>
+                                <path d="M18 11.8 L23.2 17.8 H20 V23.2 H16 V17.8 H12.8 Z" fill="#0b0c10"/>
+                            </svg>
+                        </button>
+                    </div>
+
+                    <div class="header-row-3">
+                        <div id="btn-open-xp" class="header-xp-bar" role="button" tabindex="0" title="Clique para gerenciar XP">
+                            <div class="header-xp-row">
+                                <span id="header-xp-lvl-cur" class="header-xp-lvl">NVL 1</span>
+                                <div class="header-xp-track">
+                                    <div id="header-xp-fill" class="header-xp-fill" style="width: 0%;"></div>
+                                </div>
+                                <span id="header-xp-lvl-next" class="header-xp-lvl">NVL 2</span>
+                            </div>
+                            <span id="header-xp-text" class="header-xp-text">0 / 300 XP</span>
+                        </div>
+
+                        <div class="top-actions">
+                            <button type="button" class="btn-outline" id="btn-short-rest">DESCANSO CURTO</button>
+                            <button type="button" class="btn-outline" id="btn-long-rest">DESCANSO LONGO</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- LINHA 1: ATRIBUTOS + PROFICIÊNCIA + DESLOCAMENTO + INSPIRAÇÃO + PV -->
+        <section class="stats-header">
+            <div class="abilities-row" id="abilities-container"></div>
+
+            <div class="combat-top-row">
+                <div class="ddb-box stat-pill">
+                    <span class="label-xs">BÔNUS DE</span>
+                    <span class="big-val" id="prof-bonus">+2</span>
+                    <span class="label-xs">PROFICIÊNCIA</span>
+                </div>
+
+                <div class="ddb-box stat-pill" id="speed-box">
+                    <span class="label-xs">DESLOC.</span>
+                    <div class="speed-edit">
+                        <input type="number" id="char-speed" placeholder="30">
+                        <span class="unit">ft.</span>
+                    </div>
+                    <span class="label-xs" id="speed-bonus-hint">CAMINHADA</span>
+                </div>
+
+                <div class="ddb-box stat-pill clickable" id="btn-inspiration" title="Alternar Inspiração">
+                    <span class="label-xs">INSPIRAÇÃO</span>
+                    <span class="big-val" id="inspiration-icon">○</span>
+                    <span class="label-xs">HEROICA</span>
+                </div>
+
+                <div class="ddb-box hp-box" id="hp-box">
+                    <!-- MODO NORMAL (PV > 0) -->
+                    <div id="hp-normal-view">
+                        <div class="hp-controls">
+                            <button class="btn-heal" id="btn-heal">CURAR</button>
+                            <input type="number" id="hp-delta" placeholder="0" min="0">
+                            <button class="btn-damage" id="btn-damage">DANO</button>
+                        </div>
+                        <div class="hp-values">
+                            <div class="hp-col">
+                                <span class="label-xs">ATUAL</span>
+                                <input type="number" id="hp-current" placeholder="0">
+                            </div>
+                            <span class="hp-slash">/</span>
+                            <div class="hp-col">
+                                <span class="label-xs">MÁX</span>
+                                <input type="number" id="hp-max" placeholder="0">
+                            </div>
+                            <div class="hp-col">
+                                <span class="label-xs">TEMP</span>
+                                <input type="number" id="hp-temp" placeholder="0">
+                            </div>
+                        </div>
+                        <span class="label-xs hp-footer">PONTOS DE VIDA</span>
+                    </div>
+
+                    <!-- MODO MORRENDO (PV = 0, estilo D&D Beyond) -->
+                    <div id="hp-death-view" class="hp-death-view hidden">
+                        <div class="hp-death-top">
+                            <button type="button" id="btn-roll-ds" class="btn-ds-roll" title="Rolar Teste contra a Morte (1d20)">💀 ROLAR</button>
+                            <div class="hp-death-heal">
+                                <button type="button" id="btn-death-heal" class="btn-heal">CURAR</button>
+                                <input type="number" id="hp-death-heal-val" placeholder="1" min="1" value="1">
+                                <button type="button" id="btn-death-damage" class="btn-damage" title="Dano a 0 PV (+1 falha; se ≥ PV Máx = Morte Instantânea)">DANO</button>
+                            </div>
+                        </div>
+                        <div class="hp-death-pips">
+                            <div class="ds-row">
+                                <span>SUCESSOS</span>
+                                <div id="ds-successes" class="ds-pips"></div>
+                            </div>
+                            <div class="ds-row">
+                                <span>FALHAS</span>
+                                <div id="ds-failures" class="ds-pips"></div>
+                            </div>
+                        </div>
+                        <span class="label-xs hp-footer" id="ds-status">TESTES CONTRA A MORTE</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- CORPO PRINCIPAL (TESTES NO TOPO + COLUNA ESQUERDA + PERÍCIAS + ABAS) -->
+        <main class="main-grid">
+            <!-- TESTES DE RESISTÊNCIA -->
+            <section class="ddb-box panel area-saves">
+                <div class="saves-grid" id="saves-container"></div>
+                <div class="panel-footer">TESTES DE RESISTÊNCIA</div>
+            </section>
+
+            <!-- COLUNA ESQUERDA SUPERIOR: SENTIDOS + PROFICIÊNCIAS -->
+            <div class="col-left area-left-top">
+                <section class="ddb-box panel">
+                    <div class="senses-list">
+                        <div class="sense-row">
+                            <span class="sense-val" id="passive-per">10</span>
+                            <span class="sense-name">PERCEPÇÃO PASSIVA (SAB)</span>
+                        </div>
+                        <div class="sense-row">
+                            <span class="sense-val" id="passive-inv">10</span>
+                            <span class="sense-name">INVESTIGAÇÃO PASSIVA (INT)</span>
+                        </div>
+                        <div class="sense-row">
+                            <span class="sense-val" id="passive-ins">10</span>
+                            <span class="sense-name">INTUIÇÃO PASSIVA (SAB)</span>
+                        </div>
+                    </div>
+                    <textarea id="senses-extra" class="clean-textarea" rows="2" placeholder="Visão no Escuro 60 ft..."></textarea>
+                    <div class="panel-footer">SENTIDOS</div>
+                </section>
+
+                <section class="ddb-box panel prof-panel">
+                    <div class="prof-group">
+                        <span class="prof-title">ARMADURAS E ESCUDOS</span>
+                        <div class="prof-picker-row">
+                            <select id="prof-armor-select"></select>
+                            <button type="button" id="btn-add-prof-armor" class="btn-small">+</button>
+                        </div>
+                        <div id="prof-armor-tags" class="prof-tags-list"></div>
+                    </div>
+
+                    <div class="prof-group">
+                        <span class="prof-title">ARMAS</span>
+                        <div class="prof-picker-row">
+                            <select id="prof-weapon-select"></select>
+                            <button type="button" id="btn-add-prof-weapon" class="btn-small">+</button>
+                        </div>
+                        <div id="prof-weapon-tags" class="prof-tags-list"></div>
+                    </div>
+
+                    <div class="prof-group">
+                        <span class="prof-title">FERRAMENTAS E IDIOMAS</span>
+                        <textarea id="prof-lang" class="clean-textarea" rows="2" placeholder="Comum, Élfico..."></textarea>
+                    </div>
+                    <div class="panel-footer">PROFICIÊNCIAS E IDIOMAS</div>
+                </section>
+            </div>
+
+            <!-- COLUNA DIREITA SUPERIOR: PERÍCIAS -->
+            <div class="col-middle area-skills">
+                <section class="ddb-box panel skills-panel">
+                    <div class="skills-header">
+                        <span>PROF</span>
+                        <span>ATR</span>
+                        <span>PERÍCIA</span>
+                        <span>BÔNUS</span>
+                    </div>
+                    <div class="skills-list" id="skills-container"></div>
+                    <div class="panel-footer">PERÍCIAS</div>
+                </section>
+            </div>
+
+            <!-- LINHA ALINHADA 1: DEFESAS | INICIATIVA -->
+            <div class="ddb-box info-box area-defenses">
+                <span class="label-xs">DEFESAS</span>
+                <textarea id="char-defenses" class="clean-textarea" rows="2" placeholder="Resistências / Imunidades"></textarea>
+            </div>
+
+            <div class="ddb-box stat-pill clickable area-init" id="btn-initiative" title="Rolar Iniciativa">
+                <span class="label-xs">INICIATIVA</span>
+                <span class="roll-badge" id="val-initiative">+0</span>
+            </div>
+
+            <!-- LINHA ALINHADA 2: CONDIÇÕES | CLASSE DE ARMADURA -->
+            <div class="ddb-box info-box clickable conditions-box area-conds" id="btn-open-conditions" role="button" tabindex="0" title="Clique para gerenciar Condições e Exaustão">
+                <div class="conditions-box-head">
+                    <span class="label-xs">CONDIÇÕES</span>
+                    <span id="conditions-exhaustion-pill" class="cond-exh-pill hidden">EXAUSTÃO 0</span>
+                </div>
+                <div id="conditions-summary-tags" class="conditions-summary-tags">
+                    <span class="cond-empty-hint">Adicionar condição...</span>
+                </div>
+            </div>
+
+            <div class="ddb-box stat-pill ac-box area-ac">
+                <span class="label-xs">CLASSE DE</span>
+                <input type="number" id="char-ac" class="ac-input" placeholder="10" readonly>
+                <span class="label-xs">ARMADURA</span>
+            </div>
+
+            <!-- PAINEL DE ABAS -->
+            <div class="col-right area-tabs">
+                <section class="ddb-box tabs-panel">
+                    <nav class="tabs-nav">
+                        <button class="tab-btn active" data-tab="actions">AÇÕES</button>
+                        <button class="tab-btn" data-tab="spells">MAGIAS</button>
+                        <button class="tab-btn" data-tab="inventory">INVENTÁRIO</button>
+                        <button class="tab-btn" data-tab="features">CARACTERÍSTICAS</button>
+                        <button class="tab-btn" data-tab="notes">ANOTAÇÕES</button>
+                    </nav>
+
+                    <div class="tabs-content">
+                        <div id="concentration-banner" class="concentration-banner hidden">
+                            <div class="conc-info">
+                                <span class="conc-badge">◆ CONCENTRAÇÃO</span>
+                                <strong id="conc-spell-name"></strong>
+                                <span id="conc-extra-info" class="spell-sub-meta"></span>
+                            </div>
+                            <div class="conc-actions">
+                                <button type="button" id="btn-conc-self-ac" class="btn-outline hidden"></button>
+                                <button type="button" id="btn-end-conc" class="btn-close-x" title="Encerrar concentração">×</button>
+                            </div>
+                        </div>
+
+                        <div id="active-effects-bar" class="active-effects-bar hidden"></div>
+
+                        <!-- ABA AÇÕES -->
+                        <div class="tab-pane active" id="tab-actions">
+                            <div class="action-filter-bar" id="action-filter-bar">
+                                <button type="button" class="act-filter-btn active" data-act-filter="all">TODOS</button>
+                                <button type="button" class="act-filter-btn" data-act-filter="action">AÇÃO</button>
+                                <button type="button" class="act-filter-btn" data-act-filter="bonus">AÇÃO BÔNUS</button>
+                                <button type="button" class="act-filter-btn" data-act-filter="reaction">REAÇÃO</button>
+                                <button type="button" class="act-filter-btn" data-act-filter="other">OUTRO</button>
+                                <button type="button" class="act-filter-btn" data-act-filter="limited">USO LIMITADO</button>
+                            </div>
+
+                            <!-- SEÇÃO AÇÕES DE ATAQUE -->
+                            <div class="action-group" data-action-group="attack">
+                                <div class="section-bar">
+                                    <span class="section-title">AÇÕES DE ATAQUE <span id="attacks-per-action-badge" class="attacks-per-action hidden"></span></span>
+                                    <button class="btn-small" id="btn-add-attack">+ ATAQUE MANUAL</button>
+                                </div>
+                                <div id="ammo-recovery-bar" class="ammo-recovery-bar hidden">
+                                    <span id="ammo-recovery-text">Munição gasta em combate</span>
+                                    <button type="button" id="btn-recover-ammo" class="btn-outline">♻ RECUPERAR ½</button>
+                                </div>
+                                <div class="attacks-table-head" id="attacks-table-head">
+                                    <span>ATAQUE</span>
+                                    <span class="atk-head-cast" id="attacks-head-cast"></span>
+                                    <span>ALCANCE</span>
+                                    <span>ACERTO</span>
+                                    <span>DANO</span>
+                                </div>
+                                <div id="attacks-list"></div>
+                            </div>
+
+                            <!-- SEÇÕES DINÂMICAS DO TURNO (OUTRAS AÇÕES, BÔNUS, REAÇÃO, OUTRO, USO LIMITADO) -->
+                            <div id="turn-actions-container"></div>
+                        </div>
+
+                        <!-- ABA MAGIAS (ESTILO D&D BEYOND) -->
+                        <div class="tab-pane" id="tab-spells">
+                            <div class="spellcasting-header">
+                                <div class="spell-stat-card">
+                                    <span class="label-xs">ATRIBUTO</span>
+                                    <select id="spell-ability-select" class="spell-ability-select">
+                                        <option value="int">INT</option>
+                                        <option value="wis">SAB</option>
+                                        <option value="cha">CAR</option>
+                                    </select>
+                                </div>
+                                <div class="spell-stat-card">
+                                    <span class="label-xs">ATAQUE MÁGICO</span>
+                                    <strong id="spell-attack-bonus" class="spell-stat-val">+2</strong>
+                                </div>
+                                <div class="spell-stat-card">
+                                    <span class="label-xs">CD DE MAGIA</span>
+                                    <strong id="spell-save-dc" class="spell-stat-val">10</strong>
+                                </div>
+                                <div class="spell-header-actions">
+                                    <button type="button" class="btn-small" id="btn-open-manage-spells">GERENCIAR MAGIAS</button>
+                                </div>
+                            </div>
+
+                            <!-- BARRA SEPARADA DE MAGIA DE PACTO (MULTICLASSE COM BRUXO) -->
+                            <div id="pact-slots-banner" class="pact-slots-banner hidden"></div>
+
+                            <div class="spell-toolbar">
+                                <input type="text" id="spell-search-input" class="clean-textarea spell-search-input" placeholder="Buscar magia por nome, tempo, efeito ou componente...">
+                                <button type="button" id="btn-clear-spell-search" class="btn-outline">LIMPAR</button>
+                            </div>
+
+                            <div class="spell-level-filters" id="spell-level-filters">
+                                <button type="button" class="act-filter-btn active" data-spell-level="all">TODOS</button>
+                                <button type="button" class="act-filter-btn" data-spell-level="0">TRUQUES</button>
+                                <button type="button" class="act-filter-btn" data-spell-level="1">1º</button>
+                                <button type="button" class="act-filter-btn" data-spell-level="2">2º</button>
+                                <button type="button" class="act-filter-btn" data-spell-level="3">3º</button>
+                                <button type="button" class="act-filter-btn" data-spell-level="4">4º</button>
+                                <button type="button" class="act-filter-btn" data-spell-level="5">5º</button>
+                                <button type="button" class="act-filter-btn" data-spell-level="6">6º</button>
+                                <button type="button" class="act-filter-btn" data-spell-level="7">7º</button>
+                                <button type="button" class="act-filter-btn" data-spell-level="8">8º</button>
+                                <button type="button" class="act-filter-btn" data-spell-level="9">9º</button>
+                            </div>
+
+                            <div id="spellbook-levels-container"></div>
+
+                            <div class="section-bar" style="margin-top: 14px;">
+                                <span class="section-title">ANOTAÇÕES DE MAGIAS E ESPAÇOS</span>
+                            </div>
+                            <textarea id="notes-spells" class="clean-textarea" rows="3" placeholder="Notas livres sobre magias, componentes materiais ou rituais..."></textarea>
+                        </div>
+
+                        <!-- ABA INVENTÁRIO -->
+                        <div class="tab-pane" id="tab-inventory">
+                            <div class="section-bar">
+                                <span class="section-title">EQUIPAMENTOS (COMPÊNDIO + HOMEBREW)</span>
+                                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                                    <span id="inv-attunement-counter" class="rest-counter-pill" title="Itens mágicos sintonizados / Limite máximo (Artífice sobe nos níveis 10, 14 e 18)">SINTONIA: 0/3</span>
+                                    <button class="btn-outline" id="btn-toggle-import">IMPORTAR JSON</button>
+                                    <button class="btn-outline" id="btn-toggle-hb">+ ITEM HOMEBREW</button>
+                                </div>
+                            </div>
+
+                            <div id="btn-open-currency" class="currency-pill-bar clickable" role="button" tabindex="0" title="Clique para gerenciar Moedas (PL / PO / PP / PC)">
+                                <div class="currency-chips">
+                                    <span class="currency-chip is-pl"><strong>PL</strong> <span id="cur-bar-pl">0</span></span>
+                                    <span class="currency-chip is-po"><strong>PO</strong> <span id="cur-bar-po">0</span></span>
+                                    <span class="currency-chip is-pp"><strong>PP</strong> <span id="cur-bar-pp">0</span></span>
+                                    <span class="currency-chip is-pc"><strong>PC</strong> <span id="cur-bar-pc">0</span></span>
+                                </div>
+                                <span id="cur-bar-total" class="currency-total-pill">0 PO ✎</span>
+                            </div>
+
+                            <!-- BARRA COMPACTA DE CARGA (VISÍVEL APENAS QUANDO "CONTROLAR PESO" ESTÁ LIGADO EM ⚙) -->
+                            <div id="inv-weight-bar" class="inv-weight-bar hidden" title="Capacidade de Carga (15 × FOR)">
+                                <span class="inv-weight-label">⚖️ <strong id="inv-weight-val">0</strong> / <span id="inv-weight-max">150</span> lb.</span>
+                                <div class="inv-weight-track">
+                                    <div id="inv-weight-fill" class="inv-weight-fill" style="width: 0%;"></div>
+                                </div>
+                                <span id="inv-weight-status" class="inv-weight-status">Normal</span>
+                            </div>
+
+                            <input type="text" id="compendium-search" class="clean-textarea" style="margin-bottom:6px;" placeholder="Buscar item por nome ou livro (ex: Rapieira, DMG, TCE, XGE, Mochila de Carga)...">
+
+                            <div class="inv-add-bar">
+                                <select id="compendium-type-filter" title="Filtrar por categoria">
+                                    <option value="all">Todos os Tipos</option>
+                                    <option value="weapon">Armas</option>
+                                    <option value="armor">Armaduras</option>
+                                    <option value="shield">Escudos</option>
+                                    <option value="gear">Equipamentos de Aventura</option>
+                                    <option value="tools">Ferramentas, Kits, Jogos e Instrumentos</option>
+                                    <option value="mounts">Montarias, Veículos e Arreios</option>
+                                    <option value="consumable">Consumíveis</option>
+                                    <option value="magic">Itens Mágicos (DMG / XGE / TCE)</option>
+                                </select>
+                                <select id="compendium-select"></select>
+                                <button class="btn-small" id="btn-add-item">ADICIONAR</button>
+                            </div>
+
+                            <!-- Formulário de Homebrew / Edição -->
+                            <div id="homebrew-form" class="hb-form hidden">
+                                <div class="hb-row">
+                                    <input type="text" id="hb-name" placeholder="Nome do item (ex: Espada Flamejante, Poção Maior)">
+                                    <select id="hb-type">
+                                        <option value="weapon">Arma</option>
+                                        <option value="armor">Armadura</option>
+                                        <option value="shield">Escudo</option>
+                                        <option value="consumable">Consumível (Poção / Pergaminho)</option>
+                                        <option value="gear">Item Geral / Mágico (Misc)</option>
+                                    </select>
+                                </div>
+
+                                <!-- CAMPOS DE ARMA -->
+                                <div id="hb-weapon-fields" class="hb-subpanel">
+                                    <div class="hb-row">
+                                        <select id="hb-weapon-category">
+                                            <option value="simple">Arma Simples</option>
+                                            <option value="martial">Arma Marcial</option>
+                                        </select>
+                                        <input type="text" id="hb-damage" placeholder="Dado de Dano (ex: 1d8)" value="1d8">
+                                        <input type="text" id="hb-damage-type" placeholder="Tipo (ex: Cortante)">
+                                        <input type="text" id="hb-range" placeholder="Alcance (ex: 5 ft.)" value="5 ft.">
+                                    </div>
+                                    <div class="hb-row">
+                                        <label class="hb-check"><input type="checkbox" id="hb-finesse"> Acuidade</label>
+                                        <label class="hb-check"><input type="checkbox" id="hb-ranged"> Distância</label>
+                                        <label class="hb-check"><input type="checkbox" id="hb-light"> Leve</label>
+                                        <label class="hb-check"><input type="checkbox" id="hb-twohanded"> Duas Mãos</label>
+                                        <label class="hb-check"><input type="checkbox" id="hb-versatile"> Versátil</label>
+                                    </div>
+                                    <div id="hb-versatile-fields" class="hb-row hidden">
+                                        <input type="text" id="hb-versatile-damage" placeholder="Dado a 2 Mãos (ex: 1d10)" value="1d10">
+                                    </div>
+                                    <div class="hb-row">
+                                        <input type="text" id="hb-extra-damage" placeholder="Dano Extra / Secundário (ex: 1d6)">
+                                        <input type="text" id="hb-extra-damage-type" placeholder="Tipo Extra (ex: Fogo, Radiante)">
+                                    </div>
+                                </div>
+
+                                <!-- CAMPOS DE ARMADURA -->
+                                <div id="hb-armor-fields" class="hb-subpanel hidden">
+                                    <div class="hb-row">
+                                        <input type="number" id="hb-ac" placeholder="CA Base (ex: 14)" value="14">
+                                        <select id="hb-armor-type">
+                                            <option value="light">Leve (+DES)</option>
+                                            <option value="medium">Média (+DES máx 2)</option>
+                                            <option value="heavy">Pesada (sem DES)</option>
+                                        </select>
+                                        <label class="hb-check"><input type="checkbox" id="hb-stealth-disadv"> Desv. Furtividade</label>
+                                    </div>
+                                </div>
+
+                                <!-- CAMPOS DE ESCUDO -->
+                                <div id="hb-shield-fields" class="hb-subpanel hidden">
+                                    <div class="hb-row">
+                                        <input type="number" id="hb-shield-ac" placeholder="Bônus de CA (padrão 2)" value="2">
+                                    </div>
+                                </div>
+
+                                <!-- CAMPOS DE CONSUMÍVEL -->
+                                <div id="hb-consumable-fields" class="hb-subpanel hidden">
+                                    <div class="hb-row">
+                                        <input type="text" id="hb-heal-dice" placeholder="Rolagem ao usar (opcional, ex: 2d4+2)">
+                                    </div>
+                                </div>
+
+                                <!-- DESCRIÇÃO / EFEITO (TODOS OS TIPOS) -->
+                                <div class="hb-row">
+                                    <input type="text" id="hb-summary" placeholder="Descrição ou efeito (ex: +1 na CA, Luz 20 ft., Cura 4d4+4...)">
+                                </div>
+
+                                <!-- DANO EXTRA EM EQUIPAMENTO MÁGICO (ARMADURA / ESCUDO / MISC) -->
+                                <div id="hb-gear-extra-damage-row" class="hb-row hidden">
+                                    <input type="text" id="hb-gear-extra-damage" placeholder="Dano Extra do Item (ex: 1d6)">
+                                    <input type="text" id="hb-gear-extra-damage-type" placeholder="Tipo Extra (ex: Fogo, Gélido)">
+                                </div>
+
+                                <!-- QUANTIDADE, CONTÊINER E CARGAS -->
+                                <div class="hb-row">
+                                    <input type="number" id="hb-qty" placeholder="Qtd (1)" min="1" value="1" style="max-width: 78px;" title="Quantidade">
+                                    <input type="number" id="hb-charges-max" placeholder="Cargas (0)" min="0" max="999" value="0" style="max-width: 96px;" title="Máximo de cargas/usos (0 = sem cargas)">
+                                    <select id="hb-charges-recovery" title="Quando recupera cargas">
+                                        <option value="dawn">Recarga: Ao Amanhecer</option>
+                                        <option value="long">Recarga: Descanso Longo</option>
+                                        <option value="short">Recarga: Descanso Curto</option>
+                                        <option value="none">Sem Recarga (Finito)</option>
+                                    </select>
+                                    <input type="text" id="hb-charges-roll" placeholder="Dado recarga (ex: 1d6+1)" style="max-width: 145px;" title="Fórmula rolada ao recarregar (opcional)">
+                                    <label class="hb-check"><input type="checkbox" id="hb-container"> Contêiner</label>
+                                </div>
+
+                                <!-- PESO E CAPACIDADE DO CONTÊINER -->
+                                <div class="hb-row">
+                                    <input type="number" id="hb-weight" placeholder="Peso (lb.)" min="0" step="0.05" style="max-width: 100px;" title="Peso unitário em libras (vazio = automático)">
+                                    <input type="number" id="hb-container-cap" placeholder="Cap. Contêiner (lb.)" min="0" step="1" style="max-width: 145px;" title="Capacidade interna em lb. (ex: 30 mochila normal, 500 Mochila de Carga)">
+                                    <label class="hb-check" title="Não soma o peso interno na carga do personagem (ex: Mochila de Carga)"><input type="checkbox" id="hb-extradimensional"> Extradimensional</label>
+                                </div>
+                                
+                                <!-- REQUISITO OPCIONAL DE SINTONIA (EXIBIDO QUANDO "EXIGE SINTONIA" ESTÁ MARCADO) -->
+                                <div id="hb-attunement-req-row" class="hb-row hidden">
+                                    <input type="text" id="hb-attunement-req" placeholder="Requisito de sintonia (opcional — ex: Clérigo ou Paladino, Conjurador, Anão, Tendência Boa)">
+                                </div>
+
+                                <!-- BÔNUS MÁGICO, SINTONIA E SALVAR -->
+                                <div class="hb-row">
+                                    <input type="number" id="hb-magic" placeholder="Bônus Mágico (+0, +1, +2)" value="0" style="max-width: 110px;" title="Bônus Mágico">
+                                    <label class="hb-check"><input type="checkbox" id="hb-attunement"> Exige Sintonia (S)</label>
+                                    <button class="btn-small" id="btn-save-hb">SALVAR E ADICIONAR</button>
+                                    <button type="button" id="btn-cancel-hb" class="btn-close-x" title="Fechar">×</button>
+                                </div>
+                            </div>
+
+                            <!-- Painel de Importação JSON -->
+                            <div id="import-json-panel" class="hb-form hidden">
+                                <div class="hb-row" style="justify-content: space-between;">
+                                    <span class="label-xs">IMPORTAR ITENS VIA JSON (ARQUIVO OU TEXTO)</span>
+                                    <button class="btn-outline" id="btn-json-example" type="button">VER EXEMPLO</button>
+                                </div>
+                                <input type="file" id="import-json-file" accept=".json" style="font-size:11px;">
+                                <textarea id="import-json-text" class="clean-textarea" rows="5" placeholder='Cole aqui uma lista JSON de itens: [ { "name": "...", "type": "weapon", ... } ]'></textarea>
+                                <div class="hb-row" style="justify-content: space-between;">
+                                    <span id="import-status" class="label-xs" style="color: var(--accent-green);"></span>
+                                    <button class="btn-small" id="btn-run-import" type="button">IMPORTAR ITENS</button>
+                                </div>
+                            </div>
+
+                            <div id="inventory-list" class="inventory-list"></div>
+
+                            <!-- PAINEL DE SINTONIA (ESTILO D&D BEYOND) -->
+                            <section id="attunement-panel" class="attunement-panel">
+                                <div class="section-bar">
+                                    <span class="section-title">SINTONIA</span>
+                                    <span id="attunement-panel-counter" class="rest-counter-pill">0 / 3</span>
+                                </div>
+                                <div class="attunement-grid">
+                                    <div class="attunement-col">
+                                        <span class="label-xs">ITENS SINTONIZADOS</span>
+                                        <div id="attuned-slots-list" class="attuned-slots-list"></div>
+                                    </div>
+                                    <div class="attunement-col">
+                                        <span class="label-xs">ITENS QUE EXIGEM SINTONIA</span>
+                                        <div id="attunable-items-list" class="attunable-items-list"></div>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <!-- NOTAS ANTIGAS (SÓ APARECE SE A FICHA JÁ TIVER TEXTO SALVO) -->
+                            <div id="legacy-inv-notes-wrap" class="hidden" style="margin-top: 12px;">
+                                <div class="section-bar">
+                                    <span class="section-title">ANOTAÇÕES ANTIGAS DO INVENTÁRIO</span>
+                                </div>
+                                <textarea id="notes-inventory" class="clean-textarea" rows="3" placeholder="Notas antigas..."></textarea>
+                            </div>
+                        </div>
+
+                        <!-- ABA CARACTERÍSTICAS -->
+                        <div class="tab-pane" id="tab-features">
+                            <div class="section-bar">
+                                <span class="section-title">CARACTERÍSTICAS E TRAÇOS</span>
+                                <button type="button" class="btn-outline" id="btn-toggle-resource">+ CARACTERÍSTICA / TRAÇO</button>
+                            </div>
+
+                            <!-- COMPÊNDIO DE TALENTOS (MESMO ESTILO DO INVENTÁRIO) -->
+                            <div class="feat-compendium-box">
+                                <input type="text" id="feat-compendium-search" class="clean-textarea" style="margin-bottom:6px;" placeholder="Buscar talento oficial por nome ou livro (ex: Atleta, Alerta, Robusto, TCE, XGE)...">
+                                <div class="inv-add-bar" style="margin-bottom:6px;">
+                                    <select id="feat-compendium-select"></select>
+                                    <select id="feat-compendium-ability" class="hidden" style="max-width: 115px;" title="Atributo que recebe +1 deste talento"></select>
+                                    <select id="feat-compendium-extra" class="hidden" style="max-width: 155px;" title="Escolha adicional do talento (ex.: Estilo de Luta ou Elemento)"></select>
+                                    <button type="button" class="btn-small" id="btn-add-feat-compendium">ADICIONAR</button>
+                                </div>
+                                <div id="feat-compendium-preview" class="feat-comp-preview"></div>
+                            </div>
+
+                            <!-- PAINEL DE SUB-ESCOLHAS (INVOCAÇÕES, METAMÁGICA, MANOBRAS, INFUSÕES, ADEPTO ELEMENTAL) -->
+                            <div id="subchoices-panel" class="subchoices-panel hidden"></div>
+
+                            <div class="feat-filter-bar" id="feat-filter-bar">
+                                <button type="button" class="act-filter-btn active" data-feat-filter="all">TODOS</button>
+                                <button type="button" class="act-filter-btn" data-feat-filter="class">CARACTERÍSTICAS DE CLASSE</button>
+                                <button type="button" class="act-filter-btn" data-feat-filter="species">TRAÇOS DE RAÇA</button>
+                                <button type="button" class="act-filter-btn" data-feat-filter="feat">TALENTOS</button>
+                            </div>
+
+                            <div id="resource-form" class="hb-form hidden">
+                                <div class="hb-row">
+                                    <select id="res-category" style="max-width: 140px;" title="Origem">
+                                        <option value="class">Classe</option>
+                                        <option value="species">Raça</option>
+                                        <option value="feat">Talento (HB)</option>
+                                    </select>
+                                    <input type="text" id="res-name" placeholder="Nome (ex: Sentido Divino, Imposição das Mãos)">
+                                    <input type="text" id="res-source" placeholder="Fonte (ex: PHB, pág. 84)" style="max-width: 135px;">
+                                </div>
+                                <div class="hb-row">
+                                    <select id="res-action-type" style="max-width: 155px;" title="Estágio no turno (aparece na aba Ações)">
+                                        <option value="passive">Sem ação no turno</option>
+                                        <option value="action">1 Ação</option>
+                                        <option value="bonus">Ação Bônus</option>
+                                        <option value="reaction">Reação</option>
+                                        <option value="other">Outro / Livre</option>
+                                    </select>
+                                    <input type="number" id="res-max" placeholder="Usos (0 = sem limite)" min="0" max="999" value="0" style="max-width: 105px;" title="0 para sem limite de usos">
+                                    <select id="res-recovery" style="max-width: 145px;">
+                                        <option value="long">Descanso Longo</option>
+                                        <option value="short">Descanso Curto</option>
+                                        <option value="none">Manual</option>
+                                    </select>
+                                    <input type="text" id="res-roll" placeholder="Rolagem (ex: 1d10+3)" style="max-width: 120px;">
+                                </div>
+                                <div class="hb-row">
+                                    <input type="text" id="res-detail" placeholder="Escolha / sub-item opcional (ex: Proteção, Élfico, +1 CON)">
+                                </div>
+                                <div class="hb-row">
+                                    <input type="text" id="res-desc" placeholder="Descrição da característica ou traço...">
+                                    <button type="button" class="btn-small" id="btn-save-resource">SALVAR</button>
+                                    <button type="button" class="btn-close-x" id="btn-cancel-resource" title="Fechar">×</button>
+                                </div>
+                            </div>
+
+                            <div id="resources-list" class="resources-list"></div>
+
+                            <div class="section-bar" style="margin-top: 14px;">
+                                <span class="section-title">ANOTAÇÕES ADICIONAIS</span>
+                            </div>
+                            <textarea id="notes-features" class="tab-textarea" placeholder="Notas livres de história, background ou traços extras..."></textarea>
+                        </div>
+
+                        <!-- ABA ANOTAÇÕES -->
+                        <div class="tab-pane" id="tab-notes">
+                            <div class="section-bar">
+                                <span class="section-title">ANOTAÇÕES DA CAMPANHA</span>
+                            </div>
+                            <textarea id="notes-general" class="tab-textarea" placeholder="Anotações da sessão, NPCs, objetivos..."></textarea>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <!-- GAVETA LATERAL: CONFIGURAÇÕES (REGRAS E APARÊNCIA) -->
+    <div id="rules-backdrop" class="drawer-backdrop hidden"></div>
+    <aside id="rules-drawer" class="rest-drawer spells-drawer hidden">
+        <div class="rest-drawer-header">
+            <h2>⚙ CONFIGURAÇÕES</h2>
+            <button type="button" id="btn-close-rules" class="btn-close-x" title="Fechar">×</button>
+        </div>
+
+        <nav class="settings-drawer-tabs" id="settings-drawer-tabs">
+            <button type="button" class="settings-tab-btn active" data-settings-tab="rules">REGRAS</button>
+            <button type="button" class="settings-tab-btn" data-settings-tab="appearance">APARÊNCIA</button>
+        </nav>
+
+        <!-- ABA 1: REGRAS OPCIONAIS -->
+        <div id="settings-pane-rules" class="rest-drawer-body">
+            <p class="rest-drawer-desc">
+                Ative ou desative regras opcionais do D&D 5e individualmente para este personagem. As alterações são salvas automaticamente.
+            </p>
+
+            <div class="rest-section rules-card">
+                <label class="rule-toggle-row">
+                    <div>
+                        <div class="rule-toggle-title">⚖️ Controlar Peso e Carga (15 × FOR)</div>
+                        <div class="rule-toggle-desc">Exibe a barra compacta de carga no Inventário e o peso na linha de características de cada item. Moedas pesam 1 lb. a cada 50. Mochilas/Pacotes normais somam seu conteúdo; itens extradimensionais (ex: Mochila de Carga) contam apenas o peso externo fixo.</div>
+                    </div>
+                    <input type="checkbox" id="rule-track-weight" class="rule-switch">
+                </label>
+
+                <label id="rule-variant-wrap" class="rule-toggle-row rule-sub-toggle hidden">
+                    <div>
+                        <div class="rule-toggle-title">Sobrecarga Variante (PHB pág. 176)</div>
+                        <div class="rule-toggle-desc">&gt; 5×FOR: −10 ft. deslocamento.<br>&gt; 10×FOR: −20 ft. e desvantagem em ataques, testes e TR de FOR/DES/CON.</div>
+                    </div>
+                    <input type="checkbox" id="rule-variant-encumbrance" class="rule-switch">
+                </label>
+            </div>
+
+            <div class="rest-section rules-card">
+                <label class="rule-toggle-row">
+                    <div>
+                        <div class="rule-toggle-title">🏹 Controle Automático de Munição</div>
+                        <div class="rule-toggle-desc">Desconta 1 flecha, virote, bala ou agulha automaticamente ao atacar com armas à distância (inclusive dentro de aljavas e mochilas). Libera o botão <strong>Recuperar ½</strong> após o combate e respeita a infusão <em>Tiro Repetitivo</em>.</div>
+                    </div>
+                    <input type="checkbox" id="rule-track-ammo" class="rule-switch">
+                </label>
+            </div>
+
+            <div class="rest-section">
+                <div class="rest-section-title">
+                    <span>ORGANIZAÇÃO DO INVENTÁRIO</span>
+                </div>
+                <span class="rest-drawer-desc">
+                    • <strong>Arraste</strong> um item para cima ou para baixo para mudar a ordem.<br>
+                    • <strong>Solte no meio</strong> de uma Mochila, Pacote ou Mochila de Carga para guardá-lo lá dentro.<br>
+                    • Para retirar de um contêiner, arraste para fora ou clique em <strong>↗</strong>.
+                </span>
+            </div>
+        </div>
+
+        <!-- ABA 2: APARÊNCIA DA FICHA -->
+        <div id="settings-pane-appearance" class="rest-drawer-body hidden">
+            <!-- ESCOPO DA PERSONALIZAÇÃO -->
+            <div class="rest-section">
+                <div class="rest-section-title">
+                    <span>ESCOPO DA PERSONALIZAÇÃO</span>
+                    <span id="app-scope-badge" class="rest-counter-pill">FICHA ATUAL</span>
+                </div>
+                <div class="scope-segmented" id="app-scope-segmented">
+                    <button type="button" class="scope-seg-btn active" data-app-scope="character">Só nesta ficha</button>
+                    <button type="button" class="scope-seg-btn" data-app-scope="global">Mudar Lobby </button>
+                </div>
+                <span id="app-scope-hint" class="rest-drawer-desc">
+                    Salvo apenas neste personagem (sobrepõe o padrão global).
+                </span>
+            </div>
+
+            <!-- TEMAS PRONTOS -->
+            <div class="rest-section">
+                <div class="rest-section-title">
+                    <span>TEMAS PRONTOS</span>
+                    <span class="rest-counter-pill">PREENCHIMENTO RÁPIDO</span>
+                </div>
+                <div id="app-themes-grid" class="app-themes-grid"></div>
+            </div>
+
+            <!-- CORES INDIVIDUAIS (10 VARIÁVEIS + #HEX + RESET INDIVIDUAL) -->
+            <div class="rest-section">
+                <div class="rest-section-title">
+                    <span>CORES POR ELEMENTO</span>
+                    <span class="rest-counter-pill">#HEX + SELETOR</span>
+                </div>
+                <span class="rest-drawer-desc">
+                    Edite cada área da ficha separadamente pelo seletor ou digitando o código hex (ex: <code>#e03c3c</code>).
+                </span>
+                <div id="app-color-vars-list" class="app-color-vars-list"></div>
+            </div>
+
+            <!-- AVATAR / RETRATO -->
+            <div class="rest-section">
+                <div class="rest-section-title">
+                    <span>AVATAR / RETRATO DO PERSONAGEM</span>
+                </div>
+                <div class="app-avatar-editor">
+                    <div id="app-avatar-preview" class="app-avatar-preview">⚔️</div>
+                    <div class="app-avatar-fields">
+                        <input type="text" id="app-avatar-url" class="wiz-input" placeholder="Cole a URL da imagem (https://...)">
+                        <div class="app-avatar-btns">
+                            <button type="button" id="btn-app-avatar-upload" class="btn-outline">📁 ENVIAR IMAGEM</button>
+                            <input type="file" id="app-avatar-file" accept="image/*" class="hidden">
+                            <button type="button" id="btn-app-avatar-reset" class="btn-outline">USAR ÍCONE DA CLASSE</button>
+                        </div>
+                    </div>
+                </div>
+                <div id="app-storage-alert" class="app-storage-alert hidden"></div>
+            </div>
+
+            <!-- TIPOGRAFIA -->
+            <div class="rest-section">
+                <div class="rest-section-title">
+                    <span>TIPOGRAFIA</span>
+                </div>
+                <div class="wiz-field">
+                    <label class="label-xs">TAMANHO DA FONTE</label>
+                    <div class="lu-mode-row" id="app-font-size-row" style="margin:2px 0 0;">
+                        <button type="button" class="act-filter-btn" data-font-size="sm">PEQUENO</button>
+                        <button type="button" class="act-filter-btn active" data-font-size="md">PADRÃO</button>
+                        <button type="button" class="act-filter-btn" data-font-size="lg">GRANDE</button>
+                    </div>
+                </div>
+                <div class="wiz-field">
+                    <label class="label-xs" for="app-font-preset-select">FONTE PRONTA</label>
+                    <select id="app-font-preset-select" class="wiz-select"></select>
+                </div>
+                <div class="wiz-field">
+                    <label class="label-xs" for="app-font-custom-input">FONTE MANUAL (OPCIONAL)</label>
+                    <div class="hb-row">
+                        <input type="text" id="app-font-custom-input" class="wiz-input" placeholder="Ex: 'Cinzel', 'Fira Code', Georgia, serif">
+                        <button type="button" id="btn-app-font-clear" class="btn-close-x" title="Limpar fonte manual">↺</button>
+                    </div>
+                    <span class="rest-drawer-desc">Digite o nome de qualquer fonte instalada no sistema ou CSS font-family.</span>
+                </div>
+            </div>
+        </div>
+
+        <div id="settings-appearance-footer" class="rest-drawer-footer hidden">
+            <button type="button" id="btn-app-reset-scope" class="btn-outline rest-full-btn">↺ RESETAR ESCOPO ATUAL</button>
+        </div>
+    </aside>
+
+    <!-- GAVETA LATERAL: GERENCIAR MAGIAS (ESTILO D&D BEYOND) -->
+    <div id="manage-spells-backdrop" class="drawer-backdrop hidden"></div>
+    <aside id="manage-spells-drawer" class="rest-drawer spells-drawer hidden">
+        <div class="rest-drawer-header">
+            <h2>GERENCIAR MAGIAS</h2>
+            <button type="button" id="btn-close-manage-spells" class="btn-close-x" title="Fechar">×</button>
+        </div>
+
+        <div class="rest-drawer-body">
+            <!-- RESUMO RECOLHÍVEL DE ESPAÇOS DE MAGIA (AUTOMÁTICO POR CLASSE/MULTICLASSE + AJUSTE MANUAL) -->
+            <div class="rest-section manage-accordion">
+                <button type="button" id="btn-toggle-slots-edit" class="manage-acc-header">
+                    <div class="manage-slots-head-info">
+                        <span class="manage-acc-title">ESPAÇOS DE MAGIA</span>
+                        <span id="manage-slots-summary" class="manage-slots-summary">Nenhum espaço</span>
+                    </div>
+                    <span id="slots-chevron" class="manage-chevron">▼</span>
+                </button>
+                <div id="manage-slots-body" class="manage-acc-body hidden">
+                    <div class="manage-slots-mode-row">
+                        <span id="manage-slots-mode-info" class="label-xs">Automático pela classe</span>
+                        <button type="button" id="btn-reset-slots-auto" class="btn-outline" style="padding:3px 6px; font-size:9px;">RESTAURAR CLASSE</button>
+                    </div>
+                    <div id="manage-spell-slots-grid" class="manage-slots-grid"></div>
+                </div>
+            </div>
+
+            <!-- IDENTIFICAÇÃO DA CLASSE + BOTÃO DE NOVA MAGIA + BUSCA -->
+            <div class="manage-spells-top-controls">
+                <div class="manage-class-bar">
+                    <span id="manage-spells-class-label" class="manage-class-badge">CONJURAÇÃO</span>
+                    <button type="button" id="btn-toggle-new-spell" class="btn-small">+ NOVA MAGIA</button>
+                </div>
+                <div id="manage-cantrips-status" class="wiz-hint" style="margin-top:4px;"></div>
+                <div id="manage-known-limit-status" class="wiz-hint hidden" style="margin-top:2px;"></div>
+                <div id="manage-school-limit-status" class="wiz-hint hidden" style="margin-top:2px;"></div>
+                
+                <div class="manage-search-row">
+                    <input type="text" id="manage-spell-search" class="clean-textarea manage-search-input" placeholder="Buscar magia na gaveta ou compêndio...">
+                    <select id="manage-spell-level-filter" class="manage-level-select" title="Filtrar círculo">
+                        <option value="all">Todos</option>
+                        <option value="0">Truque</option>
+                        <option value="1">1º</option>
+                        <option value="2">2º</option>
+                        <option value="3">3º</option>
+                        <option value="4">4º</option>
+                        <option value="5">5º</option>
+                        <option value="6">6º</option>
+                        <option value="7">7º</option>
+                        <option value="8">8º</option>
+                        <option value="9">9º</option>
+                    </select>
+                </div>
+                <div class="manage-scope-bar" id="manage-spell-scope-bar">
+                    <button type="button" class="act-filter-btn active" data-manage-scope="all">TUDO</button>
+                    <button type="button" class="act-filter-btn" data-manage-scope="sheet">NA FICHA</button>
+                    <button type="button" class="act-filter-btn" data-manage-scope="compendium">COMPÊNDIO</button>
+                </div>
+            </div>
+
+            <!-- FORMULÁRIO RECOLHIDO: ADICIONAR MAGIA CUSTOMIZADA / HOMEBREW -->
+            <div id="new-spell-form" class="hb-form hidden">
+                <div class="hb-row" style="justify-content: space-between;">
+                    <span class="label-xs">NOVA MAGIA PERSONALIZADA</span>
+                    <button type="button" id="btn-cancel-new-spell" class="btn-close-x" title="Fechar">×</button>
+                </div>
+                <div class="hb-row">
+                    <input type="text" id="new-spell-name" placeholder="Nome (ex: Curar Ferimentos, Bola de Fogo)">
+                    <select id="new-spell-level" style="max-width: 110px;">
+                        <option value="0">Truque</option>
+                        <option value="1" selected>1º Círculo</option>
+                        <option value="2">2º Círculo</option>
+                        <option value="3">3º Círculo</option>
+                        <option value="4">4º Círculo</option>
+                        <option value="5">5º Círculo</option>
+                        <option value="6">6º Círculo</option>
+                        <option value="7">7º Círculo</option>
+                        <option value="8">8º Círculo</option>
+                        <option value="9">9º Círculo</option>
+                    </select>
+                </div>
+                <div class="hb-row">
+                    <input type="text" id="new-spell-time" placeholder="Tempo (ex: 1A, 1BA)" value="1A" style="max-width: 95px;">
+                    <input type="text" id="new-spell-range" placeholder="Alcance (ex: 30 ft.)" value="30 ft." style="max-width: 105px;">
+                    <input type="text" id="new-spell-effect" placeholder="Dado/Efeito (ex: 1d8+5 Cura)">
+                </div>
+                <div class="hb-row">
+                    <select id="new-spell-hit-type" title="Tipo de acerto ou teste de resistência">
+                        <option value="none">Sem Ataque / CD</option>
+                        <option value="attack">Ataque Mágico (HIT)</option>
+                        <option value="save">Teste de Resistência (CD)</option>
+                    </select>
+                    <select id="new-spell-save-stat" class="hidden" style="max-width: 90px;" title="Atributo do TR">
+                        <option value="FOR">FOR</option>
+                        <option value="DES" selected>DES</option>
+                        <option value="CON">CON</option>
+                        <option value="INT">INT</option>
+                        <option value="SAB">SAB</option>
+                        <option value="CAR">CAR</option>
+                    </select>
+                </div>
+                <div class="hb-row">
+                    <select id="new-spell-mode" style="max-width: 145px;">
+                        <option value="prepared">Preparada</option>
+                        <option value="always">Sempre Preparada</option>
+                        <option value="known">Apenas Conhecida</option>
+                    </select>
+                    <label class="hb-check"><input type="checkbox" id="new-spell-conc"> Conc.</label>
+                    <label class="hb-check"><input type="checkbox" id="new-spell-ritual"> Ritual</label>
+                    <label class="hb-check" title="Permite conjurar em círculos superiores"><input type="checkbox" id="new-spell-upcast"> Upcast</label>
+                </div>
+                <div class="hb-row">
+                    <input type="text" id="new-spell-notes" placeholder="Componentes e duração (ex: D: 1m, V/S/M)">
+                </div>
+                <div class="hb-row">
+                    <textarea id="new-spell-desc" class="clean-textarea" rows="4" placeholder="Descrição completa da magia (aceita parágrafos e quebras de linha)..."></textarea>
+                </div>
+                <div class="hb-row" style="justify-content: flex-end;">
+                    <button type="button" class="btn-small" id="btn-add-spell-entry">SALVAR</button>
+                </div>
+            </div>
+
+            <!-- SEÇÃO 1: MAGIAS PREPARADAS -->
+            <div class="rest-section manage-accordion">
+                <button type="button" id="btn-toggle-prepared-sec" class="manage-acc-header is-prepared-header">
+                    <span id="manage-prepared-title" class="manage-acc-title">MAGIAS PREPARADAS (0)</span>
+                    <span class="manage-chevron">▲</span>
+                </button>
+                <div id="manage-prepared-body" class="manage-acc-body">
+                    <div id="manage-prepared-list" class="manage-spell-list"></div>
+                </div>
+            </div>
+
+            <!-- SEÇÃO 2: MAGIAS CONHECIDAS (NA FICHA) -->
+            <div class="rest-section manage-accordion">
+                <button type="button" id="btn-toggle-known-sec" class="manage-acc-header">
+                    <span id="manage-known-title" class="manage-acc-title">MAGIAS CONHECIDAS (0)</span>
+                    <span class="manage-chevron">▲</span>
+                </button>
+                <div id="manage-known-body" class="manage-acc-body">
+                    <div id="manage-known-list" class="manage-spell-list"></div>
+                </div>
+            </div>
+
+            <!-- SEÇÃO 3: COMPÊNDIO OFICIAL (data/spells.js) -->
+            <div class="rest-section manage-accordion">
+                <button type="button" id="btn-toggle-compendium-sec" class="manage-acc-header">
+                    <span id="manage-compendium-title" class="manage-acc-title">COMPÊNDIO DE MAGIAS (PHB)</span>
+                    <span class="manage-chevron">▲</span>
+                </button>
+                <div id="manage-compendium-body" class="manage-acc-body">
+                    <div id="manage-compendium-classes" class="manage-class-filters"></div>
+                    <div id="manage-compendium-schools" class="manage-school-filters"></div>
+                    <div id="manage-compendium-school-cap-row" class="manage-comp-cap-row is-school-cap hidden">
+                        <span id="manage-compendium-school-cap-text"></span>
+                        <label class="manage-comp-cap-toggle" title="Exibir também magias fora das escolas principais da subclasse (para usar vagas livres)">
+                            <input type="checkbox" id="manage-compendium-show-all-schools">
+                            <span>Outras escolas</span>
+                        </label>
+                    </div>
+                    <div id="manage-compendium-cap-row" class="manage-comp-cap-row">
+                        <span id="manage-compendium-cap-text">Mostrando até o círculo disponível</span>
+                        <label class="manage-comp-cap-toggle" title="Exibir também magias de círculos acima do seu nível atual">
+                            <input type="checkbox" id="manage-compendium-show-all">
+                            <span>Mostrar todos</span>
+                        </label>
+                    </div>
+                    <div id="manage-compendium-level-pills" class="manage-level-pills"></div>
+                    <div id="manage-compendium-list" class="manage-spell-list"></div>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- GAVETA LATERAL: DESCANSO CURTO (COM SUPORTE A DADOS DE VIDA MISTOS DE MULTICLASSE) -->
+    <div id="short-rest-backdrop" class="drawer-backdrop hidden"></div>
+    <aside id="short-rest-panel" class="rest-drawer hidden">
+        <div class="rest-drawer-header">
+            <h2>DESCANSO CURTO</h2>
+            <button type="button" id="btn-close-short-rest" class="btn-close-x" title="Fechar">×</button>
+        </div>
+
+        <div class="rest-drawer-body">
+            <p class="rest-drawer-desc">
+                Um descanso curto dura pelo menos 1 hora. Você pode gastar Dados de Vida para recuperar PV e recarregar recursos de descanso curto.
+            </p>
+
+            <div class="rest-section">
+                <div class="rest-section-title">
+                    <span>DADOS DE VIDA (<strong id="hd-die-label">d8</strong>)</span>
+                    <div class="hd-manual-ctrl">
+                        <button type="button" id="btn-hd-manual-sub" class="res-step-btn" title="Reduzir Dados de Vida disponíveis">−</button>
+                        <span id="hd-counter" class="rest-counter-pill">1/1</span>
+                        <button type="button" id="btn-hd-manual-add" class="res-step-btn" title="Devolver / recuperar 1 Dado de Vida">+</button>
+                    </div>
+                </div>
+                <!-- SELETOR DE TIPO DE DADO (EXIBIDO EM MULTICLASSE COM DADOS DIFERENTES) -->
+                <div id="hd-pools-select-wrap" class="wiz-field hidden">
+                    <label class="label-xs" for="hd-pools-select">ESCOLHER DADO DE VIDA (MULTICLASSE)</label>
+                    <select id="hd-pools-select" class="wiz-select"></select>
+                </div>
+                <div class="hd-spend-row">
+                    <div class="hd-qty-picker" title="Quantidade de Dados de Vida para rolar de uma vez">
+                        <button type="button" id="btn-hd-qty-sub" class="res-step-btn">−</button>
+                        <span id="hd-spend-qty">1</span>
+                        <button type="button" id="btn-hd-qty-add" class="res-step-btn">+</button>
+                    </div>
+                    <button type="button" id="btn-spend-hd" class="btn-small" style="flex:1;">ROLAR 1 DADO DE VIDA</button>
+                </div>
+                <span class="rest-drawer-desc" id="hd-spend-hint">O Dado de Vida só é descontado após concluir a rolagem.</span>
+            </div>
+
+            <!-- RECUPERAÇÃO ARCANA (MAGO) / RECUPERAÇÃO NATURAL (DRUIDA DA TERRA) -->
+            <div id="short-rest-spell-recovery" class="rest-section hidden"></div>
+
+            <div class="rest-section">
+                <div class="rest-section-title">
+                    <span>RECURSOS DE DESCANSO CURTO</span>
+                </div>
+                <div id="short-rest-res-preview" class="rest-res-preview"></div>
+            </div>
+        </div>
+
+        <div class="rest-drawer-footer">
+            <button type="button" id="btn-recover-short-res" class="btn-small rest-full-btn">CONCLUIR DESCANSO CURTO</button>
+        </div>
+    </aside>
+
+    <!-- GAVETA LATERAL: GERENCIAR XP -->
+    <div id="xp-backdrop" class="drawer-backdrop hidden"></div>
+    <aside id="xp-drawer" class="rest-drawer hidden">
+        <div class="rest-drawer-header">
+            <h2>GERENCIAR XP</h2>
+            <button type="button" id="btn-close-xp" class="btn-close-x" title="Fechar">×</button>
+        </div>
+
+        <div class="rest-drawer-body">
+            <div class="rest-section">
+                <div class="rest-section-title">
+                    <span id="xp-level-label">NÍVEL 1 → 2</span>
+                    <span id="xp-ratio-label" class="rest-counter-pill">0 / 300 XP</span>
+                </div>
+                <div class="xp-progress-track">
+                    <div id="xp-progress-fill" class="xp-progress-fill" style="width: 0%;"></div>
+                </div>
+                <span id="xp-remaining-text" class="rest-drawer-desc">Faltam 300 XP para o próximo nível.</span>
+            </div>
+
+            <div class="rest-section">
+                <div class="rest-section-title">
+                    <span>AJUSTAR EXPERIÊNCIA</span>
+                </div>
+                <input type="number" id="xp-amount-input" class="wiz-input" min="0" placeholder="Digite o valor de XP...">
+                <div class="xp-action-grid">
+                    <button type="button" id="btn-xp-add" class="btn-small">+ ADICIONAR</button>
+                    <button type="button" id="btn-xp-sub" class="btn-outline">− SUBTRAIR</button>
+                    <button type="button" id="btn-xp-set" class="btn-outline">= DEFINIR</button>
+                </div>
+            </div>
+
+            <div class="rest-section manage-accordion">
+                <button type="button" id="btn-toggle-xp-table" class="manage-acc-header">
+                    <span class="manage-acc-title">TABELA DE XP (NÍVEIS 1–20)</span>
+                    <span id="xp-table-chevron" class="manage-chevron">▼</span>
+                </button>
+                <div id="xp-table-body" class="manage-acc-body hidden">
+                    <div id="xp-table-list" class="xp-table-list"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="rest-drawer-footer">
+            <button type="button" id="btn-xp-trigger-levelup" class="btn-small rest-full-btn">★ SUBIR DE NÍVEL</button>
+        </div>
+    </aside>
+
+    <!-- GAVETA LATERAL: ASSISTENTE DE LEVEL UP (COM MULTICLASSE) -->
+    <div id="levelup-backdrop" class="drawer-backdrop hidden"></div>
+    <aside id="levelup-drawer" class="rest-drawer spells-drawer hidden">
+        <div class="rest-drawer-header">
+            <h2 id="levelup-header-title">SUBIR PARA O NÍVEL 2</h2>
+            <button type="button" id="btn-close-levelup" class="btn-close-x" title="Fechar">×</button>
+        </div>
+
+        <div class="rest-drawer-body">
+            <!-- RESUMO DO NOVO NÍVEL -->
+            <div class="rest-section">
+                <div id="levelup-summary-meta" class="wiz-preview-meta" style="margin-bottom:0;"></div>
+            </div>
+
+            <!-- SEÇÃO 0: CLASSE DO NOVO NÍVEL (EVOLUIR EXISTENTE OU MULTICLASSE) -->
+            <div id="lu-class-section" class="rest-section">
+                <div class="rest-section-title">
+                    <span>CLASSE PARA ESTE NÍVEL</span>
+                    <span id="lu-class-mode-pill" class="rest-counter-pill">PRINCIPAL</span>
+                </div>
+                <select id="lu-class-select" class="wiz-select"></select>
+                <div id="lu-multiclass-warn" class="wiz-score-warn hidden" style="margin-bottom:0;"></div>
+            </div>
+
+            <!-- SEÇÃO 1: GANHO DE PV MÁXIMO -->
+            <div class="rest-section">
+                <div class="rest-section-title">
+                    <span>PONTOS DE VIDA MÁXIMOS</span>
+                    <span id="lu-hitdie-pill" class="rest-counter-pill">d8</span>
+                </div>
+                <div class="lu-mode-row">
+                    <button type="button" class="act-filter-btn active" data-lu-hp-mode="fixed">REGRA FIXA (MÉDIA)</button>
+                    <button type="button" class="act-filter-btn" data-lu-hp-mode="roll">🎲 ROLAR DADO</button>
+                </div>
+
+                <div id="lu-hp-fixed-box" class="lu-calc-box"></div>
+
+                <div id="lu-hp-roll-box" class="lu-roll-box hidden">
+                    <div class="hb-row">
+                        <button type="button" id="btn-lu-roll-hp" class="btn-small" style="flex:1;">🎲 ROLAR DADO DE VIDA</button>
+                        <input type="number" id="lu-hp-rolled-input" min="1" max="12" placeholder="Dado" style="max-width:74px; text-align:center;">
+                    </div>
+                    <div id="lu-hp-roll-calc" class="lu-calc-box">Clique em rolar ou informe o valor do dado.</div>
+                </div>
+            </div>
+
+            <!-- SEÇÃO SUBCLASSE (QUANDO ELEGÍVEL E AINDA SEM SUBCLASSE) -->
+            <div id="lu-subclass-section" class="rest-section hidden">
+                <div class="rest-section-title">
+                    <span id="lu-subclass-title">ESCOLHER SUBCLASSE</span>
+                    <span class="rest-counter-pill">ARQUÉTIPO</span>
+                </div>
+                <select id="lu-subclass-select" class="wiz-select"></select>
+                <div id="lu-subclass-desc" class="rest-drawer-desc"></div>
+                <div id="lu-subclass-progression"></div>
+            </div>
+
+            <!-- SEÇÃO ESTILO DE LUTA -->
+            <div id="lu-fighting-style-section" class="rest-section hidden"></div>
+
+            <!-- SEÇÃO ESPECIALIZAÇÃO GUIADA (LADINO NVL 6 / BARDO NVL 3 E 10) -->
+            <div id="lu-expertise-section" class="rest-section hidden"></div>
+
+            <!-- SEÇÃO 2: ASI OU TALENTO (APENAS EM NÍVEIS ELEGÍVEIS) -->
+            <div id="lu-asi-section" class="rest-section hidden">
+                <div class="rest-section-title">
+                    <span>AUMENTO DE ATRIBUTO OU TALENTO</span>
+                    <span class="rest-counter-pill">ASI</span>
+                </div>
+                <div class="lu-mode-row">
+                    <button type="button" class="act-filter-btn active" data-lu-asi-mode="asi">+2 / +1+1 ATRIBUTOS</button>
+                    <button type="button" class="act-filter-btn" data-lu-asi-mode="feat">TALENTO (FEAT)</button>
+                </div>
+
+                <div id="lu-asi-picks" class="lu-asi-grid">
+                    <div class="wiz-field">
+                        <label class="label-xs" for="lu-asi-ab1">PONTO 1 (+1)</label>
+                        <select id="lu-asi-ab1" class="wiz-select"></select>
+                    </div>
+                    <div class="wiz-field">
+                        <label class="label-xs" for="lu-asi-ab2">PONTO 2 (+1)</label>
+                        <select id="lu-asi-ab2" class="wiz-select"></select>
+                    </div>
+                </div>
+                <div id="lu-asi-preview" class="rest-drawer-desc"></div>
+
+                <div id="lu-feat-picks" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+                    <select id="lu-feat-select" class="wiz-select"></select>
+                    <div id="lu-feat-ability-wrap" class="wiz-field hidden">
+                        <label class="label-xs" for="lu-feat-ability-select">BÔNUS DE ATRIBUTO DO TALENTO (+1)</label>
+                        <select id="lu-feat-ability-select" class="wiz-select"></select>
+                    </div>
+                    <div id="lu-feat-extra-wrap" class="wiz-field hidden">
+                        <label class="label-xs" id="lu-feat-extra-label" for="lu-feat-extra-select">ESCOLHA DO TALENTO</label>
+                        <select id="lu-feat-extra-select" class="wiz-select"></select>
+                    </div>
+                    <div id="lu-feat-desc" class="rest-drawer-desc"></div>
+                    <div id="lu-feat-custom-wrap" class="hidden" style="display:flex; flex-direction:column; gap:6px;">
+                        <input type="text" id="lu-feat-custom-name" class="wiz-input" placeholder="Nome do Talento personalizado">
+                        <input type="text" id="lu-feat-custom-desc" class="wiz-input" placeholder="Resumo do benefício do talento...">
+                    </div>
+                </div>
+            </div>
+
+            <!-- SEÇÃO NOVOS TRUQUES (QUANDO O NÍVEL CONCEDE) -->
+            <div id="lu-cantrips-section" class="rest-section hidden">
+                <div class="rest-section-title">
+                    <span>NOVOS TRUQUES</span>
+                    <span id="lu-cantrips-pill" class="rest-counter-pill">0º CÍRCULO</span>
+                </div>
+                <div id="lu-cantrips-picks" style="display:flex; flex-direction:column; gap:8px;"></div>
+            </div>
+
+            <!-- SEÇÃO 3: NOVIDADES DO NÍVEL -->
+            <div class="rest-section">
+                <div class="rest-section-title">
+                    <span>NOVIDADES DO NÍVEL</span>
+                </div>
+                <div id="lu-gains-list" class="lu-gains-list"></div>
+            </div>
+        </div>
+
+        <div class="rest-drawer-footer">
+            <button type="button" id="btn-confirm-levelup" class="btn-small btn-wiz-finish rest-full-btn">★ CONFIRMAR LEVEL UP</button>
+        </div>
+    </aside>
+
+    <!-- GAVETA LATERAL: CONDIÇÕES E EXAUSTÃO -->
+    <div id="conditions-backdrop" class="drawer-backdrop hidden"></div>
+    <aside id="conditions-drawer" class="rest-drawer spells-drawer hidden">
+        <div class="rest-drawer-header">
+            <h2>CONDIÇÕES E EXAUSTÃO</h2>
+            <button type="button" id="btn-close-conditions" class="btn-close-x" title="Fechar">×</button>
+        </div>
+
+        <div class="rest-drawer-body">
+            <!-- EXAUSTÃO (2014: NÍVEIS 0–6) -->
+            <div class="rest-section">
+                <div class="rest-section-title">
+                    <span>EXAUSTÃO (REGRAS 2014)</span>
+                    <span id="cond-drawer-exh-badge" class="rest-counter-pill">Nível 0</span>
+                </div>
+                <div id="exhaustion-levels-bar" class="exhaustion-bar"></div>
+                <div id="exhaustion-effects-box" class="exhaustion-effects"></div>
+            </div>
+
+            <!-- LISTA DAS 14 CONDIÇÕES -->
+            <div class="rest-section">
+                <div class="rest-section-title">
+                    <span>CONDIÇÕES ATIVAS</span>
+                    <span id="cond-active-count" class="rest-counter-pill">0 ativas</span>
+                </div>
+                <div id="conditions-drawer-list" class="conditions-drawer-list"></div>
+            </div>
+
+            <!-- ANOTAÇÕES LIVRES DE CONDIÇÕES -->
+            <div class="rest-section">
+                <div class="rest-section-title">
+                    <span>NOTAS / CONDIÇÕES PERSONALIZADAS</span>
+                </div>
+                <textarea id="char-conditions" class="clean-textarea" rows="2" placeholder="Efeitos extras, venenos específicos, maldições..."></textarea>
+            </div>
+        </div>
+
+        <div class="rest-drawer-footer">
+            <button type="button" id="btn-clear-conditions" class="btn-outline rest-full-btn">LIMPAR TODAS AS CONDIÇÕES</button>
+        </div>
+    </aside>
+
+    <!-- GAVETA LATERAL: GERENCIAR MOEDAS -->
+    <div id="currency-backdrop" class="drawer-backdrop hidden"></div>
+    <aside id="currency-drawer" class="rest-drawer hidden">
+        <div class="rest-drawer-header">
+            <h2>GERENCIAR MOEDAS</h2>
+            <button type="button" id="btn-close-currency" class="btn-close-x" title="Fechar">×</button>
+        </div>
+
+        <div class="rest-drawer-body">
+            <div class="rest-section">
+                <div class="rest-section-title">
+                    <span>TOTAL EM OURO</span>
+                    <span id="currency-total-gp" class="rest-counter-pill">0 PO</span>
+                </div>
+                <span class="rest-drawer-desc">1 PL = 10 PO • 1 PO = 10 PP = 100 PC</span>
+            </div>
+
+            <div class="rest-section">
+                <div class="rest-section-title">
+                    <span>SALDO ATUAL (EDIÇÃO DIRETA)</span>
+                </div>
+                <div class="currency-grid-4">
+                    <label class="currency-field is-pl">
+                        <span>PL</span>
+                        <input type="number" id="cur-direct-pl" min="0" value="0">
+                    </label>
+                    <label class="currency-field is-po">
+                        <span>PO</span>
+                        <input type="number" id="cur-direct-po" min="0" value="0">
+                    </label>
+                    <label class="currency-field is-pp">
+                        <span>PP</span>
+                        <input type="number" id="cur-direct-pp" min="0" value="0">
+                    </label>
+                    <label class="currency-field is-pc">
+                        <span>PC</span>
+                        <input type="number" id="cur-direct-pc" min="0" value="0">
+                    </label>
+                </div>
+            </div>
+
+            <div class="rest-section">
+                <div class="rest-section-title">
+                    <span>AJUSTAR (TROCO AUTOMÁTICO)</span>
+                </div>
+                <div class="currency-grid-4">
+                    <label class="currency-field is-pl">
+                        <span>PL</span>
+                        <input type="number" id="cur-adj-pl" min="0" placeholder="0">
+                    </label>
+                    <label class="currency-field is-po">
+                        <span>PO</span>
+                        <input type="number" id="cur-adj-po" min="0" placeholder="0">
+                    </label>
+                    <label class="currency-field is-pp">
+                        <span>PP</span>
+                        <input type="number" id="cur-adj-pp" min="0" placeholder="0">
+                    </label>
+                    <label class="currency-field is-pc">
+                        <span>PC</span>
+                        <input type="number" id="cur-adj-pc" min="0" placeholder="0">
+                    </label>
+                </div>
+                <div class="currency-action-row">
+                    <button type="button" id="btn-cur-add" class="btn-small">+ ADICIONAR</button>
+                    <button type="button" id="btn-cur-sub" class="btn-outline">− REMOVER</button>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Submenu flutuante de rolagem (botão direito) -->
+    <div id="roll-context-menu" class="roll-context-menu hidden"></div>
+    <!-- Notificação de rolagem -->
+    <div id="roll-toast" class="roll-toast hidden"></div>
+
+    <script type="module" src="js/main.js"></script>
+    </body>
+</html>

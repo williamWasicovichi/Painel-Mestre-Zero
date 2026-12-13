@@ -1,0 +1,31 @@
+{
+  "manifestVersion": 1,
+  "name": "Painel-Mestre 5e-rei",
+  "summary": "Escudo do Mestre, controle de grupo, iniciativa, bestiário, NPCs e consulta rápida para D&D 5e (2014)",
+  "descriptionFilePath": "/README.md",
+  "version": "0.1.0",
+  "license": "MIT",
+  "about": {
+    "authors": ["Zero"]
+  },
+  "kind": "webView",
+  "entryPoint": "/index.html",
+  "api": {
+    "version": "0.1",
+    "initTimeout": 10,
+    "subscriptions": {
+      "dice": {
+        "onRollResults": "handleRollResult"
+      },
+      "symbiote": {
+        "onStateChangeEvent": "handleSymbioteStateChange"
+      }
+    },
+    "interop": {
+      "id": "ecaa2a94-e7a8-4df9-a1fb-78e242913dbc"
+    }
+  },
+  "environment": {
+    "webViewBackgroundColor": "#101114"
+  }
+}

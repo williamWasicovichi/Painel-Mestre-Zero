@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Painel do Mestre - Ponte</title>
+<style>
+    * { box-sizing: border-box; }
+    html, body { margin:0; padding:0; width:100%; height:100%; background:#0f1117; color:#f1f5f9; font-family:Segoe UI,sans-serif; font-size:13px; overflow:hidden; }
+    #status-view { padding:14px; height:100%; display:flex; flex-direction:column; gap:10px; }
+    h3 { margin:0; font-size:15px; letter-spacing:.4px; }
+    .card { background:#181c25; border:1px solid #2b3242; border-radius:8px; padding:12px; display:flex; flex-direction:column; gap:6px; }
+    .ok { color:#86efac; font-weight:700; }
+    .err { color:#fca5a5; font-weight:700; }
+    .hint { color:#94a3b8; font-size:12px; line-height:1.4; margin:0; }
+    .btn-row { display:flex; gap:8px; flex-wrap:wrap; }
+    button { background:#c93b3b; color:#fff; border:none; border-radius:6px; padding:8px 12px; font-weight:700; cursor:pointer; font-size:12px; }
+    button.sec { background:#252b38; border:1px solid #3b4459; }
+    button:disabled { opacity:.45; cursor:not-allowed; }
+    pre { flex:1; margin:0; background:#090b0f; border:1px solid #222733; border-radius:6px; padding:8px; font-size:11px; overflow:auto; white-space:pre-wrap; }
+    #embed-view { position:fixed; inset:0; display:none; background:#101114; }
+    #embed-view.active { display:block; }
+    #embed-frame { width:100%; height:100%; border:0; }
+    #btn-exit-embed { position:fixed; right:8px; bottom:8px; z-index:9999; background:rgba(15,17,23,0.88); border:1px solid #475569; padding:5px 9px; font-size:11px; opacity:.75; }
+    #btn-exit-embed:hover { opacity:1; }
+</style>
+</head>
+<body>
+    <div id="status-view">
+        <h3>Painel do Mestre — Ponte Local</h3>
+        <div class="card">
+            <div>API TaleSpire: <span id="st-api" class="err">Verificando...</span></div>
+            <div>App Desktop (127.0.0.1:8765): <span id="st-ws" class="err">Aguardando app...</span></div>
+            <p class="hint">Você pode recolher esta aba depois de conectar — a ponte continua rodando em segundo plano para o aplicativo do PC.</p>
+            <div class="btn-row">
+                <button type="button" id="btn-open-embed" disabled>Abrir Painel aqui dentro</button>
+                <button type="button" id="btn-reconnect" class="sec">Reconectar</button>
+            </div>
+        </div>
+        <pre id="log"></pre>
+    </div>
+
+    <div id="embed-view">
+        <iframe id="embed-frame" allow="clipboard-read; clipboard-write"></iframe>
+        <button type="button" id="btn-exit-embed">← Status da Ponte</button>
+    </div>
+
+<script>
+    const SERVER_HTTP = 'http://127.0.0.1:8765';
+    const SERVER_WS = 'ws://127.0.0.1:8765';
+
+    const stApi = document.getElementById('st-api');
+    const stWs = document.getElementById('st-ws');
+    const logEl = document.getElementById('log');
+    const btnEmbed = document.getElementById('btn-open-embed');
+    const embedView = document.getElementById('embed-view');
+    const embedFrame = document.getElementById('embed-frame');
+
+    let ws = null;
+    let reconnectTimer = null;
+
+    function log(msg) {
+        const line = '[' + new Date().toLocaleTimeString() + '] ' + msg;
+        const lines = logEl.textContent ? logEl.textContent.split('\n') : [];
+        lines.unshift(line);
+        logEl.textContent = lines.slice(0, 60).join('\n');
+    }
+
+    function getApi() {
+        return window.TS || window.com?.bouncyrock?.talespire || null;
+    }
+
+    function checkApi() {
+        const api = getApi();
+        const ok = Boolean(api?.dice?.putDiceInTray);
+        stApi.textContent = ok ? 'OK (Pronto)' : 'Fora do TaleSpire';
+        stApi.className = ok ? 'ok' : 'err';
+    }
+
+    async function executeRpc(method, args = []) {
+        const api = getApi();
+        if (!api) throw new Error('API do TaleSpire indisponível.');
+
+        switch (method) {
+            case 'dice.putDiceInTray':
+                return await api.dice.putDiceInTray(args[0], Boolean(args[1]));
+            case 'dice.evaluateDiceResultsGroup':
+                return await api.dice.evaluateDiceResultsGroup(args[0]);
+            case 'dice.sendDiceResult':
+                return await api.dice.sendDiceResult(args[0], args[1]);
+            case 'chat.send':
+                if (!api.chat?.send) return null;
+                return await api.chat.send(args[0], args[1]);
+            case 'creatures.getSelectedCreatures':
+                if (!api.creatures?.getSelectedCreatures) return [];
+                return await api.creatures.getSelectedCreatures();
+            case 'creatures.getMoreInfo':
+                if (!api.creatures?.getMoreInfo) return [];
+                return await api.creatures.getMoreInfo(args[0]);
+            default:
+                throw new Error('Método RPC não permitido: ' + method);
+        }
+    }
+
+    function connect() {
+        clearTimeout(reconnectTimer);
+        if (ws) { try { ws.close(); } catch {} }
+
+        try {
+            ws = new WebSocket(SERVER_WS);
+        } catch {
+            reconnectTimer = setTimeout(connect, 2500);
+            return;
+        }
+
+        ws.onopen = () => {
+            stWs.textContent = 'Conectado!';
+            stWs.className = 'ok';
+            btnEmbed.disabled = false;
+            ws.send(JSON.stringify({ type: 'hello', role: 'symbiote' }));
+            log('Conectado ao Painel Desktop.');
+        };
+
+        ws.onmessage = async (ev) => {
+            let msg;
+            try { msg = JSON.parse(ev.data); } catch { return; }
+            if (msg.type !== 'ts:rpc') return;
+
+            try {
+                const result = await executeRpc(msg.method, msg.args || []);
+                if (msg.method === 'dice.putDiceInTray') {
+                    log('Rolagem enviada: ' + (msg.args?.[0]?.[0]?.roll || 'dados'));
+                }
+                if (ws?.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ type: 'ts:rpcResult', id: msg.id, ok: true, result }));
+                }
+            } catch (err) {
+                log('Erro em ' + msg.method + ': ' + (err?.message || err));
+                if (ws?.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({
+                        type: 'ts:rpcResult',
+                        id: msg.id,
+                        ok: false,
+                        error: err?.cause || err?.message || String(err)
+                    }));
+                }
+            }
+        };
+
+        ws.onclose = () => {
+            stWs.textContent = 'Aguardando app...';
+            stWs.className = 'err';
+            btnEmbed.disabled = true;
+            reconnectTimer = setTimeout(connect, 2500);
+        };
+
+        ws.onerror = () => {
+            try { ws.close(); } catch {}
+        };
+    }
+
+    window.handleRollResult = function (rollEvent) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'ts:event', handler: 'handleRollResult', event: rollEvent }));
+        }
+    };
+
+    window.handleCreatureSelectionChange = function (event) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'ts:event', handler: 'handleCreatureSelectionChange', event }));
+        }
+    };
+
+    btnEmbed.onclick = () => {
+        if (!embedFrame.src || embedFrame.src === 'about:blank') {
+            embedFrame.src = SERVER_HTTP;
+        }
+        embedView.classList.add('active');
+    };
+
+    document.getElementById('btn-exit-embed').onclick = () => {
+        embedView.classList.remove('active');
+    };
+
+    document.getElementById('btn-reconnect').onclick = () => {
+        checkApi();
+        connect();
+    };
+
+    setTimeout(() => {
+        checkApi();
+        connect();
+    }, 300);
+</script>
+</body>
+</html>

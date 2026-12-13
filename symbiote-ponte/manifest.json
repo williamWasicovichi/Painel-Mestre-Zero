@@ -1,0 +1,27 @@
+{
+  "manifestVersion": 1,
+  "name": "Painel do Mestre - Ponte",
+  "summary": "Conecta o Painel do Mestre Desktop (.exe) ao TaleSpire para rolagens 3D, chat privado e miniaturas",
+  "version": "1.0.0",
+  "kind": "webView",
+  "entryPoint": "/index.html",
+  "api": {
+    "version": "0.1",
+    "initTimeout": 10,
+    "subscriptions": {
+      "dice": {
+        "onRollResults": "handleRollResult"
+      },
+      "creatures": {
+        "onCreatureSelectionChange": "handleCreatureSelectionChange"
+      }
+    },
+    "interop": {
+      "id": "f4c7b1e2-9a38-4d62-b501-92e8c4a17d33"
+    }
+  },
+  "environment": {
+    "webViewBackgroundColor": "#0f1117",
+    "capabilities": ["runInBackground"]
+  }
+}

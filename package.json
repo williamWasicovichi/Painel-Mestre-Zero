@@ -1,0 +1,75 @@
+{
+  "name": "painel-do-mestre-5e",
+  "version": "1.0.0",
+  "description": "Painel do Mestre 5e + Ficha 5e com ponte local para TaleSpire",
+  "main": "electron-main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:portable": "electron-builder --win portable",
+    "build:installer": "electron-builder --win nsis"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.zero.paineldomestre5e",
+    "productName": "Painel do Mestre 5e",
+    "asar": true,
+    "asarUnpack": [
+      "symbiote-ponte/**"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "williamWasicovichi",
+        "repo": "Painel-Mestre-Zero",
+        "private": true
+      }
+    ],
+    "files": [
+      "index.html",
+      "desktop-server.js",
+      "desktop-bridge.js",
+      "electron-main.js",
+      "css/**/*",
+      "js/**/*",
+      "data/**/*",
+      "assets/**/*",
+      "ficha/**/*",
+      "symbiote-ponte/**/*",
+      "!ficha/Teste/**/*",
+      "!ficha/*.zip",
+      "!ficha/.localStorage/**/*",
+      "!dados-desktop/**/*",
+      "!azgaar-engine/**/*",
+      "!ficha-backup/**/*",
+      "!Teste-Ponte-PC/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "portable": {
+      "artifactName": "Painel-do-Mestre-5e-Portable.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "artifactName": "Painel-do-Mestre-5e-Setup.exe"
+    }
+  }
+}

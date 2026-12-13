@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel do Mestre 5e</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="dm-app">
+        <!-- CABEÇALHO COMPACTO DO MESTRE -->
+        <header class="dm-header">
+            <div class="dm-title-row">
+                <h1>PAINEL DO MESTRE</h1>
+                <span id="dm-storage-badge" class="dm-storage-badge" title="Armazenamento">0 KB</span>
+            </div>
+
+            <nav class="dm-tabs-nav" id="dm-tabs-nav">
+                <button type="button" class="dm-tab-btn active" data-dm-tab="party">GRUPO</button>
+                <button type="button" class="dm-tab-btn" data-dm-tab="initiative">COMBATE</button>
+                <button type="button" class="dm-tab-btn" data-dm-tab="monsters">MONSTROS</button>
+                <button type="button" class="dm-tab-btn" data-dm-tab="npcs">NPCS</button>
+                <button type="button" class="dm-tab-btn" data-dm-tab="sheet">FICHA</button>
+                <button type="button" class="dm-tab-btn" data-dm-tab="lookup">CONSULTA</button>
+                <button type="button" class="dm-tab-btn" data-dm-tab="maps">MAPAS</button>
+            </nav>
+        </header>
+
+        <!-- CONTEÚDO PRINCIPAL DAS ABAS -->
+        <main class="dm-main">
+            <!-- ABA 1: GRUPO (MINI-FICHAS + CAMPANHA + DESCANSOS) -->
+            <section class="dm-pane active" id="dm-tab-party">
+                <div class="ddb-box dm-party-controls">
+                    <div class="dm-campaign-wrap">
+                        <!-- LINHA 1: Nome da campanha + botão + + lixeira vermelha -->
+                        <div class="dm-campaign-row-top">
+                            <select id="dm-campaign-select" class="dm-campaign-select" aria-label="Campanha ativa"></select>
+                            <button type="button" class="btn-outline dm-icon-btn" id="btn-camp-new" title="Criar nova campanha">+</button>
+                            <button type="button" class="btn-outline dm-icon-btn dm-trash-btn" id="btn-camp-delete" title="Excluir campanha atual" aria-label="Excluir campanha">
+                                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <polyline points="3 6 5 6 21 6"></polyline>
+                                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                                    <path d="M10 11v6"></path>
+                                    <path d="M14 11v6"></path>
+                                    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+                                </svg>
+                            </button>
+                        </div>
+
+                        <!-- Campo inline para criar ou renomear -->
+                        <div class="dm-campaign-editor hidden" id="dm-camp-editor">
+                            <input type="text" id="dm-camp-name-input" class="dm-campaign-input" placeholder="Digite o nome da campanha...">
+                            <button type="button" class="btn-small" id="btn-camp-save">SALVAR</button>
+                            <button type="button" class="btn-outline" id="btn-camp-cancel">CANCELAR</button>
+                        </div>
+
+                        <!-- LINHA 2: Ações da campanha, descansos, grupo e contador -->
+                        <div class="dm-campaign-row-secondary">
+                            <button type="button" class="btn-outline" id="btn-camp-rename" title="Renomear campanha atual">RENOMEAR</button>
+                            <button type="button" class="btn-outline" id="btn-camp-export" title="Exportar backup da campanha (.json)">EXPORTAR</button>
+                            <button type="button" class="btn-outline" id="btn-camp-import" title="Importar campanha (.json)">IMPORTAR</button>
+                            <input type="file" id="import-camp-file" accept=".json" class="hidden">
+                            <button type="button" class="btn-outline" id="btn-dm-rest-short" title="Aplicar Descanso Curto em todo o grupo">DESCANSO CURTO</button>
+                            <button type="button" class="btn-outline" id="btn-dm-rest-long" title="Aplicar Descanso Longo em todo o grupo">DESCANSO LONGO</button>
+                            <button type="button" class="btn-small" id="btn-import-party">+ IMPORTAR FICHA(S) JSON</button>
+                            <button type="button" class="btn-small" id="btn-open-sessions">SESSÕES &amp; XP</button>
+                            <input type="file" id="import-party-file" accept=".json" multiple class="hidden">
+                            <span id="dm-party-count" class="rest-counter-pill dm-party-count-pill">0 jogadores</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="dm-party-list" class="dm-party-list"></div>
+            </section>
+
+            <!-- ABA 2: INICIATIVA -->
+            <section class="dm-pane hidden" id="dm-tab-initiative">
+                <div class="ddb-box dm-placeholder-box">
+                    <span class="section-title">RASTREADOR DE INICIATIVA</span>
+                    <p class="wiz-hint">Integrado ao Grupo, aos NPCs e ao Bestiário.</p>
+                </div>
+            </section>
+
+            <!-- ABA 3: MONSTROS -->
+            <section class="dm-pane hidden" id="dm-tab-monsters">
+                <div class="ddb-box dm-placeholder-box">
+                    <span class="section-title">BESTIÁRIO</span>
+                    <p class="wiz-hint">Rolagens diretas no TaleSpire e envio para o combate.</p>
+                </div>
+            </section>
+
+            <!-- ABA 4: NPCS -->
+            <section class="dm-pane hidden" id="dm-tab-npcs">
+                <div class="ddb-box dm-placeholder-box">
+                    <span class="section-title">GERADOR RÁPIDO DE NPCS</span>
+                    <p class="wiz-hint">Gerenciamento de NPCs da campanha.</p>
+                </div>
+            </section>
+
+            <!-- ABA 5: FICHA COMPLETA -->
+            <section class="dm-pane hidden" id="dm-tab-sheet">
+                <div class="ddb-box dm-sheet-role-bar">
+                    <label for="dm-sheet-role-select" class="label-xs">TIPO NA MESA:</label>
+                    <select id="dm-sheet-role-select" class="dm-campaign-select">
+                        <option value="all">Todos</option>
+                        <option value="player">Jogador</option>
+                        <option value="ally">NPC - Aliado</option>
+                        <option value="enemy">NPC - Inimigo</option>
+                    </select>
+                </div>
+
+                <div id="dm-sheet-host" class="dm-sheet-host">
+                    <iframe
+                        id="dm-sheet-frame"
+                        src="./ficha/index.html"
+                        title="Ficha Completa 5e"
+                        class="dm-sheet-frame"
+                    ></iframe>
+                </div>
+            </section>
+
+            <!-- ABA 6: CONSULTA & NOTAS -->
+            <section class="dm-pane hidden" id="dm-tab-lookup">
+                <div class="ddb-box dm-placeholder-box">
+                    <span class="section-title">CONSULTA RÁPIDA (MAGIAS, ITENS &amp; REGRAS)</span>
+                    <p class="wiz-hint">Consulta local de magias, itens, condições e anotações.</p>
+                </div>
+            </section>
+
+            <!-- ABA 7: MAPAS -->
+            <section class="dm-pane hidden" id="dm-tab-maps"></section>
+        </main>
+    </div>
+
+    <!-- Gaveta lateral de Sessões, XP, Puzzles e Arcos -->
+    <div id="dm-sessions-drawer" class="dm-drawer-backdrop hidden"></div>
+
+    <!-- Notificação de rolagem (usada pelo talespire.js) -->
+    <div id="roll-toast" class="roll-toast hidden"></div>
+
+    <script type="module" src="js/main.js"></script>
+</body>
+</html>
