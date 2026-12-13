@@ -1,6 +1,6 @@
 # Roadmap — Painel do Mestre 5e (TaleSpire)
 
-Revisado em 09/12/2026 contra o código atual (`main.js`, `bestiary.js`, `encounters.js`, `initiative.js`, `npcs.js`, `lookup.js`, `treasure.js`, `maps.js`, `sessions.js`, `storage.js`, `engine.js`, `talespire.js`, `data/`).
+Revisado em 13/12/2026 contra o código atual (`main.js`, `bestiary.js`, `encounters.js`, `initiative.js`, `npcs.js`, `lookup.js`, `treasure.js`, `maps.js`, `sessions.js`, `storage.js`, `engine.js`, `talespire.js`, `electron-main.js`, `desktop-server.js`, `desktop-bridge.js`, `symbiote-ponte/`, `data/`).
 Legenda: `[x]` pronto • `[ ]` pendente • 🐞 bug ou ajuste conhecido • ⚠️ decisão em aberto
 
 ---
@@ -10,14 +10,17 @@ Legenda: `[x]` pronto • `[ ]` pendente • 🐞 bug ou ajuste conhecido • �
 - **Unidades:** o sistema usa pés (`ft`) como padrão, com referências em metros nas regras rápidas em PT-BR. Os JSONs do bestiário em PT trazem metros no texto das ações (ex.: `"alcance 1,5 m"`) — decidir se padroniza na carga ou mantém ambos. ⚠️
 - **Bestiário:** vem dos JSONs de MM, VGM e MTF (PT e EN, alternáveis no botão de idioma) + homebrew.
 - **Fluxo Ficha 5e × Painel do Mestre:** recomendado manter os dois Simbiontes separados — criar/editar personagens na Ficha 5e e importar o `.json` no Painel do Mestre. A aba `FICHA` embutida segue disponível, mas sujeita às restrições de `<iframe>` do WebView do TaleSpire.
-- **Execução fora do TaleSpire:** suportada via servidor local instantâneo (`Abrir-Painel-Mestre.bat` com Node.js) para evitar bloqueios de CORS nos JSONs do bestiário e no `<iframe>`, ou via bundle (`Painel-Mestre-Offline`).
+- **Execução Desktop + TaleSpire:** o Painel roda como aplicativo Desktop Electron (`.exe`) servindo na porta local `127.0.0.1:8765`, conectado ao TaleSpire pelo **`symbiote-ponte`** (`Painel-Mestre-Ponte`) via WebSocket — liberando armazenamento ilimitado, rolagens 3D, chat e leitura de eventos sem depender de contas ou túneis externos.
+- **Distribuição e Atualizações:** instalador Windows gerado via `electron-builder` e distribuído por GitHub Releases privados com `electron-updater` (`latest.yml`).
 - **Licença:** MM, VGM e MTF não são conteúdo aberto (SRD). Ok para uso pessoal; antes de publicar o Symbiote, separar o que é SRD (CC-BY 4.0) do que não é. ⚠️
 
 ---
 
-## Arquitetura (Symbiote Independente • Offline-First)
+## Arquitetura (App Desktop Electron + Symbiote Ponte • Offline-First)
 
-- `manifest.json` — Manifesto exclusivo do Mestre (`interop.id` próprio); assina `dice` (`handleRollResult`) e `symbiote` (`handleSymbioteStateChange`).
+- `electron-main.js`, `desktop-server.js`, `desktop-bridge.js` — Aplicativo Desktop Electron, servidor HTTP/WebSocket local (`127.0.0.1:8765`) e integração com `electron-updater` (GitHub Releases).
+- `symbiote-ponte/` — Symbiote leve (`index.html` + `manifest.json`) instalado no TaleSpire; faz a ponte WebSocket de rolagens (`onRollResults`), seleção de miniaturas (`onCreatureSelectionChange`) e RPCs da API `TS`.
+- `manifest.json` — Manifesto independente do Painel caso rodado como Symbiote direto (`interop.id` próprio).
 - `data/` — Compêndio local completo:
   - `spells.js` + `spells/level0–level9.js` (476 magias) e `spellLists.js` (`SPELL_CLASS_MAP`: magia → classes).
   - `items.js` (`weapons.js` + `armors.js` + `magic_items.js` + `dmg_items.js`) + `trade_goods.js` (integrados na Consulta, Lojas e Tesouro; duplicata de `phb_potion_healing` removida de `magic_items.js`).
@@ -26,9 +29,9 @@ Legenda: `[x]` pronto • `[ ]` pendente • 🐞 bug ou ajuste conhecido • �
   - `quickref.js` — Referência rápida separada em Jogador e Mestre (7 categorias completas do DMG/XGE).
   - `bestiary-*.json` — MM, VGM e MTF em PT e EN, carregados por `fetch`.
   - `monsters.js` — 26 monstros SRD (usado na aba Consulta → Raças/Criaturas).
-- `Js/engine.js` & `Js/talespire.js` — Motor de regras e integração com a bandeja de dados do TaleSpire.
+- `Js/engine.js` & `Js/talespire.js` — Motor de regras e integração/interceptação de eventos da bandeja de dados do TaleSpire.
 - `Js/storage.js` — Persistência isolada (`talespire_dm_screen_v1` em `localStorage` + `TS.localStorage.global`), multi-campanha, com indicador de uso/limite de armazenamento e estado de Grupo, Iniciativa, Bestiário, Homebrew, NPCs, Sessões, Notas, Lojas, Mapas e Atlas do Mundo.
-- `Js/main.js`, `Js/bestiary.js`, `Js/encounters.js`, `Js/initiative.js`, `Js/npcs.js`, `Js/lookup.js`, `Js/treasure.js`, `Js/maps.js`, `Js/sessions.js`, `index.html`, `css/style.css` — Interface Dark Mode (preto e vermelho) otimizada para o painel lateral do TaleSpire.
+- `Js/main.js`, `Js/bestiary.js`, `Js/encounters.js`, `Js/initiative.js`, `Js/npcs.js`, `Js/lookup.js`, `Js/treasure.js`, `Js/maps.js`, `Js/sessions.js`, `index.html`, `css/style.css` — Interface Dark Mode (preto e vermelho) otimizada para Desktop e painel lateral do TaleSpire.
 
 ---
 
@@ -36,7 +39,7 @@ Legenda: `[x]` pronto • `[ ]` pendente • 🐞 bug ou ajuste conhecido • �
 
 - [x] `manifest.json` com UUID exclusivo e `Js/storage.js` com chaves isoladas do Mestre.
 - [x] Multi-campanha e indicador de armazenamento: seletor/editor de campanhas (`initCampaignBar`), exportação/importação de backup `.json` e badge de uso de espaço em bytes (`initStorageBadge`).
-- [x] Cabeçalho enxuto e aba Grupo reorganizada: topo limpo apenas com título + uso de armazenamento; controles de Campanha, Descansos, Importar Fichas e Sessões/XP consolidados na caixa compacta da aba `GRUPO`.
+- [x] Cabeçalho enxuto e aba Grupo reorganizada: topo limpo apenas com título + status TaleSpire; controles de Campanha, Descansos, Importar Fichas e Sessões/XP consolidados na caixa compacta da aba `GRUPO`.
 - [x] Importação de Grupo (`.json`): um ou vários arquivos exportados da Ficha dos Jogadores; reimportar atualiza o jogador com mesmo `id` ou nome.
 - [x] Mini-Fichas da Party: Nome, Classe/Nível, PV com Dano/Cura, CA, passivos (Percepção, Investigação, Intuição), Condições, Concentração e Espaços de Magia (clique esquerdo gasta, botão direito recupera). Descanso Curto e Longo para o grupo todo.
 - [x] Rolagem do Mestre: Percepção, Intuição, Investigação e Furtividade com os modificadores reais da ficha.
@@ -55,6 +58,7 @@ Legenda: `[x]` pronto • `[ ]` pendente • 🐞 bug ou ajuste conhecido • �
   - 🐞 Faltam TRs, perícias, reações e ações lendárias; tamanho, tipo e alinhamento são fixos.
 - [x] Categorização de fichas (`tableRole`): etiquetas de Jogador, NPC - Aliado e NPC - Inimigo.
 - [x] Rastreador de Iniciativa: puxa Grupo, monstros e NPCs, ordena, controla Turno/Rodada e sincroniza Dano/Cura.
+- [x] **Iniciativa Automática via TaleSpire (`v1.0.1`):** interceptação das rolagens de iniciativa do Symbiote da Ficha (`Nome • Iniciativa`) direto na fila de combate do Painel, sem precisar de contas ou servidor externo.
 - [x] Gerador / Calculadora de Encontros (`Js/encounters.js`): cálculo de dificuldade e orçamento de XP integrado na aba `COMBATE`.
 - [ ] 🐞 Conferir se fechar uma aba de monstro remove a entrada correspondente na iniciativa e se `ROLAR MONSTROS` ainda gera `1d20` extra na bandeja.
 
@@ -128,11 +132,30 @@ Ao importar um mapa do **Azgaar FMG (v1.161.0)** e abrir uma cidade pelo Painel 
 
 ---
 
-## Fase 5 — Online (Firebase) em Tempo Real ⏳
+## Fase 5 — Integração em Tempo Real, Log por Sessão e Crônicas 🚀
 
-- [ ] Conectar `Js/storage.js` ao Firebase (Firestore) com interface abstrata (`get`, `set`, `subscribe`) para sincronizar a Ficha dos Jogadores e o Painel do Mestre.
-- [ ] Atualização automática de PV, Condições, Concentração e Espaços de Magia sem reenviar `.json`, com resolução de conflito por `updatedAt`.
-- [ ] Compêndio Homebrew compartilhado entre Mestre e jogadores.
+### Integração Direta via TaleSpire (Sem Conta / Sem Servidor)
+- [x] Captura automática de **Iniciativa** a partir das rolagens da Ficha 5e (`Nome • Iniciativa`).
+- [ ] **Sincronização de PV / Dano / Cura via TaleSpire:** quando o jogador alterar o PV na Ficha 5e, enviar o novo valor com debounce (~1,5s) via `TS.dice.sendDiceResult` (`Nome • PV`) para o Painel interceptar em `Js/talespire.js` e atualizar automaticamente Grupo e Combate.
+- [ ] **Log da Mesa separado por Sessão:** registrar automaticamente os eventos da sessão ativa (iniciativas, dano sofrido/cura, rolagens relevantes e marcos de combate) com horário, filtro por personagem/tipo e histórico organizado por sessão dentro da campanha.
+
+### Sincronização Completa da Ficha (PeerJS / WebRTC)
+- [ ] **Salas P2P com PeerJS (sem login e sem túnel):** o Painel do Mestre gera um código curto de sala (ex.: `MESA-4829`) e os jogadores conectam pela Ficha 5e; cada mestre mantém sua mesa 100% isolada.
+- [ ] Atualização silenciosa e em tempo real de PV, PV Temp, CA, Condições, Concentração, Espaços de Magia e Inventário sem reenviar `.json`.
+- [ ] Compêndio Homebrew compartilhado entre Mestre e jogadores. ⚠️ *(Avaliar se fica via P2P ou Firebase no futuro.)*
+
+### Crônicas da Campanha (Inspirado no Chronicler)
+- [ ] **Diário e Wiki de Campanha (100% local):** conectar automaticamente o Log de cada Sessão a notas de campanha, linha do tempo, NPCs, locais e facções.
+- [ ] **Gravação e Resumo de Sessão (Futuro):** avaliar captura de áudio local no Electron + transcrição (Whisper) + resumo automático por IA. ⚠️
+
+---
+
+## Fase 6 — Infraestrutura, Empacotamento e Auto-Update ⚙️
+
+- [x] App Desktop Electron empacotado (`npm run build:installer`) + Symbiote Ponte (`symbiote-ponte/`).
+- [x] Auto-update funcional via GitHub Releases privados (`electron-updater` + `latest.yml`).
+- [ ] **Atualização silenciosa:** alterar `autoUpdater.quitAndInstall(true, true)` no `electron-main.js` (e avaliar `"oneClick": true` no NSIS) para atualizar sem exibir o assistente de instalação.
+- [ ] **CI/CD com GitHub Actions:** configurar `.github/workflows/release.yml` para compilar o instalador Windows e publicar o Release automaticamente ao enviar uma tag `v*`.
 
 ---
 
