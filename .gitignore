@@ -2,3 +2,7 @@
 dist/
 dados-desktop/
 .localStorage/
+
+Painel-Mestre-Offline/
+*.zip
+gerar-offline.bat

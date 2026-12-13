@@ -198,16 +198,70 @@ export function initInitiativeModule({ onSync } = {}) {
     if (!resultListenerBound) {
         resultListenerBound = true;
         window.addEventListener('ts:initiativeResult', (ev) => {
-            const { key, total } = ev.detail || {};
+            const { key, total, isExternal, name } = ev.detail || {};
             const state = getDmState();
-            const entry = state.initiative.entries.find(e => e.id === key);
+            const init = state.initiative;
             const n = parseInt(total, 10);
-            if (!entry || Number.isNaN(n)) return;
+            if (Number.isNaN(n)) return;
+
+            let entry = key ? init.entries.find(e => e.id === key) : null;
+
+            if (!entry && isExternal) {
+                const norm = (s = '') => String(s)
+                    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+                const targetName = norm(name);
+
+                // 1) Procura na fila de combate atual pelo nome
+                if (targetName && targetName !== 'jogador') {
+                    entry = init.entries.find(e => norm(e.name) === targetName);
+                }
+
+                // 2) Se não está na fila, procura no Grupo (state.party) e adiciona automaticamente
+                if (!entry && targetName && targetName !== 'jogador') {
+                    const pc = (state.party || []).find(p => norm(p.name) === targetName);
+                    if (pc) {
+                        entry = {
+                            id: `init_pc_${pc.id}`,
+                            kind: 'pc',
+                            refId: pc.id,
+                            name: pc.name,
+                            init: null,
+                            dexMod: calcMod(pc.scores?.dex),
+                            ac: calculateAC(pc).total,
+                            hpCurrent: parseInt(pc.hpCurrent, 10) || 0,
+                            hpMax: getEffectiveMaxHp(pc)
+                        };
+                        init.entries.push(entry);
+                    }
+                }
+
+                // 3) Fallback: se não encontrou pelo nome, adiciona como PC avulso
+                if (!entry) {
+                    entry = {
+                        id: `init_ext_${Date.now()}`,
+                        kind: 'pc',
+                        refId: null,
+                        name: name || 'Jogador',
+                        init: null,
+                        dexMod: 0,
+                        ac: 10,
+                        hpCurrent: 10,
+                        hpMax: 10
+                    };
+                    init.entries.push(entry);
+                }
+            }
+
+            if (!entry) return;
             entry.init = n;
-            sortEntries(state.initiative);
+            sortEntries(init);
             saveDmState();
             renderInitiativeTab();
-        });
+
+            if (isExternal) {
+                showToast(`⚔️ <strong>${esc(entry.name)}</strong> rolou iniciativa: <strong>${n}</strong>!`, 2800);
+            }
+        });;
     }
 
     renderInitiativeTab();

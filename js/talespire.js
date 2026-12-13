@@ -92,13 +92,41 @@ window.handleRollResult = async function (rollEvent) {
     const payload = rollEvent.payload;
     if (!payload || !payload.rollId) return;
 
-    const tracked = pendingRolls.get(payload.rollId);
-    if (!tracked) return;
-    pendingRolls.delete(payload.rollId);
-
     const api = window.TS || window.com?.bouncyrock?.talespire;
     const groups = payload.resultsGroups || [];
     if (groups.length === 0) return;
+
+    const tracked = pendingRolls.get(payload.rollId);
+    if (!tracked) {
+        const firstGroup = groups[0];
+        const rawName = String(firstGroup?.name || '').trim();
+        if (!/iniciativa/i.test(rawName)) return;
+
+        try {
+            const total = api?.dice?.evaluateDiceResultsGroup
+                ? await api.dice.evaluateDiceResultsGroup(firstGroup)
+                : firstGroup._mockTotal;
+
+            const charName = rawName
+                .replace(/\s*[•\-:|–—]?\s*iniciativa.*$/i, '')
+                .trim();
+
+            window.dispatchEvent(new CustomEvent('ts:initiativeResult', {
+                detail: {
+                    key: null,
+                    isExternal: true,
+                    name: charName || 'Jogador',
+                    total,
+                    label: rawName
+                }
+            }));
+        } catch (err) {
+            console.error('Erro ao avaliar iniciativa externa:', err);
+        }
+        return;
+    }
+
+    pendingRolls.delete(payload.rollId);
 
     const isAdvDis = tracked.mode === 'adv' || tracked.mode === 'dis';
 
