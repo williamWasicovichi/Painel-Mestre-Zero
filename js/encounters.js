@@ -500,7 +500,8 @@ export function renderEncountersSubtab(container, { onSendToCombat } = {}) {
                     dexMod: it.dexMod || 0,
                     ac: it.ac || 12,
                     hpCurrent: it.hp || 15,
-                    hpMax: it.hp || 15
+                    hpMax: it.hp || 15,
+                    monsterData: { ...it }
                 });
                 added++;
             }

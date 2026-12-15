@@ -409,7 +409,7 @@ async function loadExternalBestiaries() {
    ROLAGENS CLICÁVEIS E ABAS DINÂMICAS
    ========================================== */
 
-function linkifyRolls(text, monsterName, actionName) {
+export function linkifyRolls(text, monsterName, actionName) {
     const chips = [];
     const addChip = (formula, label, displayText, extraClass = '') => {
         const idx = chips.length;
@@ -462,7 +462,7 @@ function makeMonsterInstance(template) {
     return clone;
 }
 
-function parseBonusChips(str, monsterName, prefix) {
+export function parseBonusChips(str, monsterName, prefix) {
     if (!str || !str.trim()) return '';
     return str.split(',').map(part => {
         const trimmed = part.trim();
