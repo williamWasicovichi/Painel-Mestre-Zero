@@ -170,6 +170,12 @@
         }
     };
 
+    window.handleChatMessage = function (event) {
+     if (ws && ws.readyState === WebSocket.OPEN) {
+         ws.send(JSON.stringify({ type: 'ts:event', handler: 'handleChatMessage', event }));
+     }
+    };
+
     btnEmbed.onclick = () => {
         if (!embedFrame.src || embedFrame.src === 'about:blank') {
             embedFrame.src = SERVER_HTTP;

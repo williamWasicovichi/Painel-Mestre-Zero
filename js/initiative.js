@@ -1,6 +1,6 @@
 import { rollDice, showToast } from './talespire.js';
 import { getDmState, saveDmState } from './storage.js';
-import { calculateAC, getEffectiveMaxHp, fmtMod } from './engine.js';
+import { calculateAC, getEffectiveMaxHp, fmtMod, CONDITIONS_5E } from './engine.js';
 import { renderEncountersSubtab } from './encounters.js';
 
 let combatSubtab = 'queue'; // 'queue' | 'generator'
@@ -60,6 +60,8 @@ function syncEntryStatsFromSource(entry, state) {
             entry.ac = calculateAC(pc).total;
             entry.hpCurrent = parseInt(pc.hpCurrent, 10) || 0;
             entry.hpMax = getEffectiveMaxHp(pc);
+            entry.hpTemp = Math.max(0, parseInt(pc.hpTemp, 10) || 0);
+            entry.conditions = Array.isArray(pc.conditions) ? [...pc.conditions] : [];
         }
     } else if (entry.kind === 'monster') {
         const mon = findMonsterInstance(state, entry.refId);
@@ -93,6 +95,7 @@ function applyHpDelta(entry, delta, isHeal, state) {
             }
             entry.hpCurrent = pc.hpCurrent;
             entry.hpMax = max;
+            entry.hpTemp = pc.hpTemp || 0;
         }
     } else if (entry.kind === 'monster') {
         const mon = findMonsterInstance(state, entry.refId);
@@ -332,6 +335,16 @@ export function renderInitiativeTab() {
                     const dead = (e.hpCurrent || 0) <= 0;
                     const badge = e.kind === 'pc' ? 'PC' : (e.kind === 'monster' ? 'MON' : 'NPC');
                     const emptyStyle = hasInit(e) ? '' : 'border-color:#ef4444;';
+                    const tempHp = Math.max(0, parseInt(e.hpTemp, 10) || 0);
+                    const tempHtml = tempHp > 0
+                        ? ` <span class="dm-hp-temp-tag" style="margin-left:4px;">+${tempHp} TEMP</span>`
+                        : '';
+                    const condsHtml = (e.conditions || []).map(cId => {
+                        const def = CONDITIONS_5E.find(x => x.id === cId);
+                        if (!def) return '';
+                        const tone = def.tone === 'danger' ? 'is-danger' : (def.tone === 'buff' ? 'is-buff' : '');
+                        return `<span class="cond-pill-tag ${tone}">${esc(def.name)}</span>`;
+                    }).filter(Boolean).join('');
                     return `
                         <div class="ddb-box dm-init-row ${isTurn ? 'is-active-turn' : ''} ${dead ? 'is-down' : ''}">
                             <div class="dm-init-top">
@@ -344,7 +357,8 @@ export function renderInitiativeTab() {
                                         <span class="dm-init-badge is-${e.kind}">${badge}</span>
                                         <strong>${esc(e.name)}</strong>
                                     </div>
-                                    <div class="label-xs">CA ${e.ac} • PV <strong>${e.hpCurrent}/${e.hpMax}</strong></div>
+                                    <div class="label-xs">CA ${e.ac} • PV <strong>${e.hpCurrent}/${e.hpMax}</strong>${tempHtml}</div>
+                                    ${condsHtml ? `<div class="dm-pc-status-row" style="margin-top:4px;">${condsHtml}</div>` : ''}
                                 </div>
                                 ${e.kind !== 'pc'
                                     ? `<button type="button" class="btn-small" data-init-roll="${idx}" title="Rolar iniciativa (1d20 ${fmtMod(e.dexMod || 0)})">🎲</button>`

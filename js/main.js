@@ -1,6 +1,6 @@
 import { rollDice, showToast } from './talespire.js';
 import { initMonstersModule, renderMonstersTab } from './bestiary.js';
-import { initSessionsModule, openSessionsDrawer, renderSessionsDrawer } from './sessions.js';
+import { initSessionsModule, openSessionsDrawer, renderSessionsDrawer, logTableEventToActiveSession } from './sessions.js';
 import { initInitiativeModule, renderInitiativeTab, addMonsterInstanceToInitiative, addSheetCharacterToInitiative } from './initiative.js';
 import { initNpcsModule, renderNpcsTab } from './npcs.js';
 import { initMapsModule, renderMapsTab } from './maps.js';
@@ -780,3 +780,105 @@ window.addEventListener('ts:dmStorageHydrated', () => {
 });
 
 boot();
+// Sincronização automática de PV vindo da Ficha 5e (via TaleSpire)
+function findSyncedTargets(state, name) {
+    const targetKey = normKey(name);
+    const partyList = state.party || [];
+    const pc = partyList.find(p => normKey(p.name) === targetKey);
+    const initEntry = (state.initiative?.entries || []).find(
+        e => (pc && e.refId === pc.id) || normKey(e.name) === targetKey
+    );
+
+    console.log('[SYNC DEBUG]', {
+        recebido: name,
+        encontrouNoGrupo: Boolean(pc),
+        encontrouNoCombate: Boolean(initEntry),
+        nomesNoGrupo: partyList.map(p => p.name)
+    });
+
+    return { pc, initEntry };
+}
+
+window.addEventListener('ts:playerHpSync', (ev) => {
+    const { name, hpCurrent, hpTemp } = ev.detail || {};
+    if (!name) return;
+
+    const state = getDmState();
+    const { pc, initEntry } = findSyncedTargets(state, name);
+    if (!pc && !initEntry) return;
+
+    const oldHp = pc
+        ? Math.max(0, parseInt(pc.hpCurrent, 10) || 0)
+        : Math.max(0, parseInt(initEntry.hpCurrent, 10) || 0);
+    const oldTemp = pc
+        ? Math.max(0, parseInt(pc.hpTemp, 10) || 0)
+        : Math.max(0, parseInt(initEntry.hpTemp, 10) || 0);
+
+    const maxHp = pc
+        ? getEffectiveMaxHp(pc)
+        : Math.max(1, parseInt(initEntry.hpMax, 10) || 1);
+    const newHp = Math.max(0, Math.min(maxHp, parseInt(hpCurrent, 10) || 0));
+    const newTemp = hpTemp !== null && hpTemp !== undefined ? Math.max(0, parseInt(hpTemp, 10) || 0) : oldTemp;
+
+    if (newHp === oldHp && newTemp === oldTemp) return;
+
+    if (pc) {
+        pc.hpCurrent = newHp;
+        pc.hpTemp = newTemp;
+    }
+    if (initEntry) {
+        initEntry.hpCurrent = newHp;
+        initEntry.hpTemp = newTemp;
+    }
+
+    saveDmState();
+    renderParty();
+    renderInitiativeTab();
+
+    const displayName = pc?.name || initEntry?.name || name;
+    const tempTxt = newTemp > 0 ? ` (+${newTemp} temp)` : (oldTemp > 0 ? ' (temp zerado)' : '');
+    showToast(`❤️ <strong>${escapeHtml(displayName)}</strong>: <strong>${newHp}/${maxHp} PV</strong>${tempTxt}`, 3200);
+
+    logTableEventToActiveSession({
+        title: `${displayName}: ${newHp}/${maxHp} PV${tempTxt}`,
+        notes: 'Sincronizado automaticamente pela Ficha 5e.'
+    });
+});
+
+function resolveConditionIds(rawList = []) {
+    const ids = [];
+    (Array.isArray(rawList) ? rawList : []).forEach(item => {
+        const key = normKey(item);
+        if (!key) return;
+        const def = CONDITIONS_5E.find(c => normKey(c.id) === key || normKey(c.name) === key);
+        if (def && !ids.includes(def.id)) ids.push(def.id);
+    });
+    return ids;
+}
+
+window.addEventListener('ts:playerConditionsSync', (ev) => {
+    const { name, conditions } = ev.detail || {};
+    if (!name) return;
+
+    const state = getDmState();
+    const { pc, initEntry } = findSyncedTargets(state, name);
+    if (!pc && !initEntry) return;
+
+    const nextIds = resolveConditionIds(conditions);
+    if (pc) pc.conditions = [...nextIds];
+    if (initEntry) initEntry.conditions = [...nextIds];
+
+    saveDmState();
+    renderParty();
+    renderInitiativeTab();
+
+    const displayName = pc?.name || initEntry?.name || name;
+    const labels = nextIds.map(id => CONDITIONS_5E.find(c => c.id === id)?.name || id);
+    const label = labels.length ? labels.join(', ') : 'Nenhuma';
+    showToast(`⚡ <strong>${escapeHtml(displayName)}</strong> — Condições: ${escapeHtml(label)}`, 3200);
+
+    logTableEventToActiveSession({
+        title: `${displayName}: Condições → ${label}`,
+        notes: 'Sincronizado automaticamente pela Ficha 5e.'
+    });
+});

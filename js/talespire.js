@@ -90,38 +90,61 @@ window.handleRollResult = async function (rollEvent) {
     if (!rollEvent || rollEvent.kind !== 'rollResults') return;
 
     const payload = rollEvent.payload;
-    if (!payload || !payload.rollId) return;
+    if (!payload) return;
 
     const api = window.TS || window.com?.bouncyrock?.talespire;
     const groups = payload.resultsGroups || [];
     if (groups.length === 0) return;
 
-    const tracked = pendingRolls.get(payload.rollId);
+    const tracked = payload.rollId ? pendingRolls.get(payload.rollId) : null;
     if (!tracked) {
-        const firstGroup = groups[0];
-        const rawName = String(firstGroup?.name || '').trim();
-        if (!/iniciativa/i.test(rawName)) return;
+        for (const group of groups) {
+            const rawName = String(group?.name || '').trim();
+            if (!rawName) continue;
 
-        try {
-            const total = api?.dice?.evaluateDiceResultsGroup
-                ? await api.dice.evaluateDiceResultsGroup(firstGroup)
-                : firstGroup._mockTotal;
-
-            const charName = rawName
-                .replace(/\s*[•\-:|–—]?\s*iniciativa.*$/i, '')
-                .trim();
-
-            window.dispatchEvent(new CustomEvent('ts:initiativeResult', {
-                detail: {
-                    key: null,
-                    isExternal: true,
-                    name: charName || 'Jogador',
-                    total,
-                    label: rawName
+            try {
+                let total = group?._mockTotal ?? group?.result?.value ?? null;
+                if (total === null && api?.dice?.evaluateDiceResultsGroup) {
+                    total = await api.dice.evaluateDiceResultsGroup(group);
                 }
-            }));
-        } catch (err) {
-            console.error('Erro ao avaliar iniciativa externa:', err);
+                if (total === null) continue;
+
+                // 1) Iniciativa externa (Ficha 5e -> Combate)
+                if (/iniciativa/i.test(rawName)) {
+                    const charName = rawName
+                        .replace(/\s*[•\-:|–—]?\s*iniciativa.*$/i, '')
+                        .trim();
+
+                    window.dispatchEvent(new CustomEvent('ts:initiativeResult', {
+                        detail: {
+                            key: null,
+                            isExternal: true,
+                            name: charName || 'Jogador',
+                            total,
+                            label: rawName
+                        }
+                    }));
+                }
+
+                // 2) Sincronização de PV (Ficha 5e -> Grupo + Combate)
+                const hpMatch = rawName.match(/^(.+?)\s*[•\-:|–—]\s*PV$/i);
+                if (hpMatch) {
+                    window.dispatchEvent(new CustomEvent('ts:playerHpSync', {
+                        detail: {
+                            name: hpMatch[1].trim(),
+                            hpCurrent: Math.max(0, parseInt(total, 10) || 0)
+                        }
+                    }));
+                    continue;
+                }
+
+                // 3) Demais rolagens externas -> Log da Sessão
+                window.dispatchEvent(new CustomEvent('ts:externalRoll', {
+                    detail: { label: rawName, total }
+                }));
+            } catch (err) {
+                console.error('Erro ao avaliar evento externo:', err);
+            }
         }
         return;
     }
@@ -479,4 +502,37 @@ window.handleCreatureSelectionChange = async function (event) {
     window.dispatchEvent(new CustomEvent('ts:creatureSelected', {
         detail: { creatureId }
     }));
+};
+window.handleChatMessage = function (event) {
+    const p = event?.payload || event || {};
+    const raw = p.body ?? p.message ?? p.text ?? p.content ?? '';
+    const text = String(raw).replace(/<[^>]+>/g, '').trim();
+    if (!text) return;
+
+    const hpMatch = text.match(/\[PV\]\s*(.+?)\s*[•\-:|–—]\s*(\d+)(?:\s*\(\+(\d+)\))?/i);
+    if (hpMatch) {
+        window.dispatchEvent(new CustomEvent('ts:playerHpSync', {
+            detail: {
+                name: hpMatch[1].trim(),
+                hpCurrent: Math.max(0, parseInt(hpMatch[2], 10) || 0),
+                hpTemp: hpMatch[3] !== undefined ? Math.max(0, parseInt(hpMatch[3], 10) || 0) : null
+            }
+        }));
+        return;
+    }
+
+    const condMatch = text.match(/\[COND\]\s*(.+?)\s*[•\-:|–—]\s*(.+)/i);
+    if (condMatch) {
+        const rawList = condMatch[2].trim();
+        const conditions = /^nenhuma$/i.test(rawList)
+            ? []
+            : rawList.split(',').map(s => s.trim()).filter(Boolean);
+
+        window.dispatchEvent(new CustomEvent('ts:playerConditionsSync', {
+            detail: {
+                name: condMatch[1].trim(),
+                conditions
+            }
+        }));
+    }
 };

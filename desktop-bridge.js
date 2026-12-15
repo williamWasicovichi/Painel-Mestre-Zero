@@ -96,6 +96,8 @@
                     window.handleRollResult(msg.event);
                 } else if (msg.handler === 'handleCreatureSelectionChange' && typeof window.handleCreatureSelectionChange === 'function') {
                     window.handleCreatureSelectionChange(msg.event);
+                } else if (msg.handler === 'handleChatMessage' && typeof window.handleChatMessage === 'function') {
+                    window.handleChatMessage(msg.event);
                 }
             } else if (msg.type === 'store:updated') {
                 if (msg.senderId !== CLIENT_ID) {

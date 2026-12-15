@@ -13,7 +13,8 @@ const ENTRY_TYPES = {
     puzzle:        { label: 'Puzzle',            icon: '🧩', tone: 'is-puzzle' },
     arc:           { label: 'Conclusão de Arco', icon: '🏆', tone: 'is-arc' },
     xp_group:      { label: 'XP Conjunto',       icon: '👥', tone: 'is-group' },
-    xp_individual: { label: 'XP Individual',     icon: '👤', tone: 'is-indiv' }
+    xp_individual: { label: 'XP Individual',     icon: '👤', tone: 'is-indiv' },
+    table_log:     { label: 'Log da Mesa', icon: '🎲', tone: 'is-group' },
 };
 
 const CAL_EVENT_TYPES = {
@@ -385,6 +386,45 @@ export function logEncounterToActiveSession({ title, notes = '', totalXp = 0 }) 
     showToast(`<strong>${esc(title || 'Encontro')}</strong> registrado na ${esc(activeSess.title)} (${esc(formatInGameDate(cal, cal))})!`, 2800);
 }
 
+export function logTableEventToActiveSession({ title, notes = '' }) {
+    const state = getDmState();
+    const sessions = ensureSessions(state);
+    const cal = ensureCalendar(state);
+
+    if (sessions.length === 0) {
+        const first = {
+            id: `sess_${Date.now()}`,
+            number: 1,
+            title: 'Sessão 1',
+            date: todayBr(),
+            summary: '',
+            entries: []
+        };
+        sessions.unshift(first);
+        uiState.openSessionIds.add(first.id);
+    }
+
+    const now = new Date();
+    const hora = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+    const activeSess = sessions[0];
+
+    activeSess.entries.unshift({
+        id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        type: 'table_log',
+        title: `[${hora}] ${title}`,
+        notes,
+        xp: 0,
+        mode: 'group',
+        participantIds: [],
+        targetPcId: null,
+        inGameDate: { year: cal.year, month: cal.month, day: cal.day, hour: cal.hour, minute: cal.minute },
+        createdAt: Date.now()
+    });
+
+    saveDmState();
+    if (uiState.isOpen) renderSessionsDrawer();
+}
+
 export function openSessionsDrawer(initialTab = 'sessions') {
     uiState.isOpen = true;
     if (['sessions', 'calendar', 'cal_config'].includes(initialTab)) {
@@ -534,6 +574,7 @@ function renderSessionsPane(state, sessions, cal, party, partyById) {
             <button type="button" class="dm-seg-btn ${uiState.filter === 'puzzle' ? 'active' : ''}" data-sess-filter="puzzle">PUZZLES</button>
             <button type="button" class="dm-seg-btn ${uiState.filter === 'arc' ? 'active' : ''}" data-sess-filter="arc">ARCOS</button>
             <button type="button" class="dm-seg-btn ${uiState.filter === 'xp' ? 'active' : ''}" data-sess-filter="xp">XP</button>
+            <button type="button" class="dm-seg-btn ${uiState.filter === 'table_log' ? 'active' : ''}" data-sess-filter="table_log">LOG</button>
         </div>
 
         <div class="dm-sessions-list">
