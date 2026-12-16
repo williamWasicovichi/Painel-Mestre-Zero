@@ -488,3 +488,67 @@ window.handleCreatureSelectionChange = async function (event) {
         detail: { creatureId }
     }));
 };
+
+let hpSyncTimer = null;
+let condSyncTimer = null;
+
+
+export function syncHpToTaleSpire(charName, hpCurrent, hpTemp = 0) {
+    const api = window.TS || window.com?.bouncyrock?.talespire;
+    if (!api?.chat?.send) return;
+
+    const cleanName = String(charName || '').trim();
+    const val = Math.max(0, parseInt(hpCurrent, 10) || 0);
+    const temp = Math.max(0, parseInt(hpTemp, 10) || 0);
+    if (!cleanName) return;
+
+    clearTimeout(hpSyncTimer);
+    hpSyncTimer = setTimeout(() => {
+        api.chat.send(`[PV] ${cleanName} • ${val} (+${temp})`, 'gms').catch(err => {
+            console.warn('Falha ao sincronizar PV via chat:', err);
+        });
+    }, 2000);
+}
+
+export function syncConditionsToTaleSpire(charName, conditions = []) {
+    const api = window.TS || window.com?.bouncyrock?.talespire;
+    if (!api?.chat?.send) return;
+
+    const cleanName = String(charName || '').trim();
+    if (!cleanName) return;
+
+    const list = (Array.isArray(conditions) ? conditions : [])
+        .map(c => String(c || '').trim())
+        .filter(Boolean);
+
+    clearTimeout(condSyncTimer);
+    condSyncTimer = setTimeout(() => {
+        const text = list.length ? list.join(', ') : 'Nenhuma';
+        api.chat.send(`[COND] ${cleanName} • ${text}`, 'gms').catch(err => {
+            console.warn('Falha ao sincronizar Condições via chat:', err);
+        });
+    }, 1000);
+}
+let spellSyncTimer = null;
+
+export function syncSpellSlotsToTaleSpire(charName, slotsSummary = '', reason = '') {
+    const cleanName = String(charName || '').trim();
+    const cleanSlots = String(slotsSummary || '').trim();
+    if (!cleanName || !cleanSlots) return;
+
+    const cleanReason = String(reason || '').trim();
+    const msg = `[MAGIA] ${cleanName} • ${cleanSlots}${cleanReason ? ` | ${cleanReason}` : ''}`;
+
+    clearTimeout(spellSyncTimer);
+    spellSyncTimer = setTimeout(() => {
+        const api = window.TS || window.com?.bouncyrock?.talespire;
+        if (api?.chat?.send) {
+            api.chat.send(msg.slice(0, 400), 'gms').catch(err => {
+                console.warn('Falha ao sincronizar Espaços de Magia via chat:', err);
+            });
+        } else if (window !== window.top && window.parent) {
+            // Permite sincronizar/testar também na aba FICHA embutida quando offline
+            window.parent.postMessage({ type: 'sheet:spellSlotsSync', text: msg }, '*');
+        }
+    }, 350);
+}

@@ -4059,6 +4059,33 @@ textarea::-webkit-scrollbar-track {
     gap: 6px;
 }
 
+.dm-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.dm-version-badge {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    color: var(--text-muted);
+    background: var(--bg-panel);
+    border: 1px solid var(--border-subtle);
+    border-radius: 5px;
+    padding: 4px 7px;
+    line-height: 1;
+    user-select: none;
+    white-space: nowrap;
+}
+
+.dm-version-badge.has-update {
+    border-color: var(--accent-gold);
+    color: #fde68a;
+    background: rgba(245, 158, 11, 0.14);
+    cursor: pointer;
+}
+
 .dm-subtitle-row {
     display: flex;
     align-items: center;
@@ -4548,6 +4575,28 @@ textarea::-webkit-scrollbar-track {
 .dm-slot-pill:hover    { border-color: var(--border-red); }
 .dm-slot-pill.is-empty { opacity: 0.45; }
 .dm-slot-pill.is-pact  { border-color: rgba(167, 139, 250, 0.55); color: #c4b5fd; }
+
+.dm-slot-pill.is-spent {
+    border-color: rgba(245, 158, 11, 0.55);
+    color: #fde68a;
+    background: rgba(245, 158, 11, 0.08);
+}
+
+.dm-slot-reset-btn {
+    background: transparent;
+    border: 1px dashed rgba(34, 197, 94, 0.45);
+    border-radius: 4px;
+    padding: 3px 6px;
+    font-size: 9.5px;
+    font-weight: 700;
+    color: #86efac;
+    cursor: pointer;
+}
+
+.dm-slot-reset-btn:hover {
+    background: rgba(34, 197, 94, 0.16);
+    border-color: var(--accent-green);
+}
 
 /* ==========================================
    16. ABA MONSTROS — BESTIÁRIO E HOMEBREW

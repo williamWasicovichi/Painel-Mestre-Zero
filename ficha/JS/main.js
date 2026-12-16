@@ -1,4 +1,4 @@
-import { rollDice, showToast } from './talespire.js';
+import { rollDice, showToast, syncHpToTaleSpire, syncConditionsToTaleSpire, syncSpellSlotsToTaleSpire } from './talespire.js';
 import { OFFICIAL_ITEMS } from '../data/items.js';
 import { OFFICIAL_SPELLS } from '../data/spells.js';
 import { SPELLCASTER_CLASSES, SPELL_CLASS_MAP } from '../data/spellLists.js';
@@ -43,6 +43,63 @@ const OFFICIAL_CLASSES = CLASSES_MOD.OFFICIAL_CLASSES || CLASSES_MOD.CLASSES || 
 const OFFICIAL_FEATS = FEATS_MOD.OFFICIAL_FEATS || FEATS_MOD.FEATS || Object.values(FEATS_MOD).find(Array.isArray) || [];
 
 let currentChar = null;
+let lastSyncedSnapshot = { id: null, hpCurrent: null, hpTemp: null, condKey: null, spellSummary: null };
+let pendingSpellSyncReason = '';
+
+function getConditionNamesForSync(c) {
+    return (c?.conditions || [])
+        .map(id => CONDITIONS_5E.find(x => x.id === id)?.name || id)
+        .filter(Boolean);
+}
+
+function buildSpellSlotsSummary(c) {
+    if (!c?.spellcasting) return '';
+    const { sc, profile } = ensureSpellcastingState(c);
+    const parts = [];
+    const purePactLvl = (profile?.casterType === 'pact' && (profile.pactSlots?.count || 0) > 0)
+        ? profile.pactSlots.level
+        : null;
+
+    for (let lvl = 1; lvl <= 9; lvl++) {
+        if (lvl === purePactLvl) continue;
+        const s = sc.slots?.[lvl];
+        const max = parseInt(s?.max, 10) || 0;
+        if (max > 0) {
+            const used = Math.max(0, Math.min(max, parseInt(s.used, 10) || 0));
+            parts.push(`${lvl}º:${Math.max(0, max - used)}/${max}`);
+        }
+    }
+
+    if (profile?.pactSlots && (parseInt(profile.pactSlots.count, 10) || 0) > 0) {
+        const pMax = purePactLvl && sc.manualSlots
+            ? (parseInt(sc.slots?.[purePactLvl]?.max, 10) || profile.pactSlots.count)
+            : (parseInt(profile.pactSlots.count, 10) || 0);
+        const rawUsed = purePactLvl && sc.manualSlots
+            ? (parseInt(sc.slots?.[purePactLvl]?.used, 10) || 0)
+            : (parseInt(sc.pactUsed, 10) || 0);
+        const pUsed = Math.max(0, Math.min(pMax, rawUsed));
+        if (pMax > 0) {
+            parts.push(`Pacto ${profile.pactSlots.level}º:${Math.max(0, pMax - pUsed)}/${pMax}`);
+        }
+    }
+
+    return parts.join(', ');
+}
+
+function captureSyncSnapshot(c) {
+    if (!c) {
+        lastSyncedSnapshot = { id: null, hpCurrent: null, hpTemp: null, condKey: null, spellSummary: null };
+        return;
+    }
+    lastSyncedSnapshot = {
+        id: c.id,
+        hpCurrent: Math.max(0, parseInt(c.hpCurrent, 10) || 0),
+        hpTemp: Math.max(0, parseInt(c.hpTemp, 10) || 0),
+        condKey: JSON.stringify(getConditionNamesForSync(c)),
+        spellSummary: buildSpellSlotsSummary(c)
+    };
+}
+
 let editingInvIndex = null;
 let editingSubIndex = null;
 const expandedContainerIds = new Set();
@@ -595,9 +652,7 @@ function renderAppearanceDrawer() {
     }
 
     renderStorageUsageAlert();
-}
-
-let showAllCompendiumCircles = false;
+}let showAllCompendiumCircles = false;
 let showAllCompendiumSchools = false;
 const expandedSpellIds = new Set();
 const expandedActionSpellIds = new Set();
@@ -1638,6 +1693,7 @@ function openCharacter(id) {
     populateFeatCompendiumBar('');
     populateProficiencySelects();
     applyAppearanceToDom(currentChar);
+    captureSyncSnapshot(currentChar);
     renderSheet();
 }
 
@@ -1722,6 +1778,27 @@ function updateAndSave() {
         currentChar.hpCurrent = effMax;
     }
     saveCharacter(currentChar);
+
+    const curHp = Math.max(0, parseInt(currentChar.hpCurrent, 10) || 0);
+    const curTemp = Math.max(0, parseInt(currentChar.hpTemp, 10) || 0);
+    const condNames = getConditionNamesForSync(currentChar);
+    const condKey = JSON.stringify(condNames);
+    const nextSpellSummary = buildSpellSlotsSummary(currentChar);
+
+    if (lastSyncedSnapshot.id === currentChar.id) {
+        if (curHp !== lastSyncedSnapshot.hpCurrent || curTemp !== lastSyncedSnapshot.hpTemp) {
+            syncHpToTaleSpire(currentChar.name, curHp, curTemp);
+        }
+        if (condKey !== lastSyncedSnapshot.condKey) {
+            syncConditionsToTaleSpire(currentChar.name, condNames);
+        }
+        if (nextSpellSummary && nextSpellSummary !== (lastSyncedSnapshot.spellSummary ?? '')) {
+            syncSpellSlotsToTaleSpire(currentChar.name, nextSpellSummary, pendingSpellSyncReason);
+        }
+    }
+    pendingSpellSyncReason = '';
+    captureSyncSnapshot(currentChar);
+
     renderSheet();
 }
 
@@ -1823,11 +1900,11 @@ function renderSheet() {
         renderCurrencyDrawer(c);
     }
 }
-function spendSpellSlotIfNeeded(c, castLevel) {
+
+function spendSpellSlotIfNeeded(c, castLevel, reason = '') {
     if (castLevel <= 0) return true;
     const { sc, profile } = ensureSpellcastingState(c);
 
-    // Se for multiclasse com Bruxo e o círculo bater com Magia de Pacto, usa Pacto se houver disponível e não houver espaço normal (ou se for Bruxo puro)
     const regularSlot = sc.slots[castLevel];
     const hasRegular = regularSlot && (regularSlot.max - regularSlot.used) > 0;
     const hasPact = Boolean(profile.pactSlots && profile.pactSlots.level === castLevel && (profile.pactSlots.count - (sc.pactUsed || 0)) > 0);
@@ -1835,18 +1912,21 @@ function spendSpellSlotIfNeeded(c, castLevel) {
     if (profile.casterType === 'pact' && hasPact) {
         sc.pactUsed = Math.min(profile.pactSlots.count, (sc.pactUsed || 0) + 1);
         if (regularSlot && regularSlot.max > 0) regularSlot.used = sc.pactUsed;
+        pendingSpellSyncReason = reason || `${castLevel}º círculo`;
         updateAndSave();
         return true;
     }
 
     if (hasRegular) {
         regularSlot.used = Math.min(regularSlot.max, regularSlot.used + 1);
+        pendingSpellSyncReason = reason || `${castLevel}º círculo`;
         updateAndSave();
         return true;
     }
 
     if (hasPact) {
         sc.pactUsed = Math.min(profile.pactSlots.count, (sc.pactUsed || 0) + 1);
+        pendingSpellSyncReason = reason || `Pacto ${castLevel}º`;
         updateAndSave();
         showToast(`✨ Usado 1 <strong>Espaço de Pacto (${castLevel}º)</strong>.`, 2400);
         return true;
@@ -1855,7 +1935,6 @@ function spendSpellSlotIfNeeded(c, castLevel) {
     showToast(`<strong>Sem espaços</strong> de ${castLevel}º círculo disponíveis!`, 3200);
     return false;
 }
-
 function parseSpellAcBonus(sp) {
     const match = String(sp?.effect || '').match(/([+-]\d+)\s*CA\b/i);
     return match ? parseInt(match[1], 10) : 0;
@@ -2026,6 +2105,7 @@ function renderSpellsTab(c, prof) {
                 pip.title = isAvail ? 'Gastar espaço de Pacto' : 'Recuperar espaço de Pacto';
                 pip.addEventListener('click', () => {
                     sc.pactUsed = isAvail ? Math.min(pCount, (sc.pactUsed || 0) + 1) : Math.max(0, (sc.pactUsed || 0) - 1);
+                    pendingSpellSyncReason = isAvail ? 'Ajuste manual' : 'Recuperação manual';
                     updateAndSave();
                 });
                 pipsWrap.appendChild(pip);
@@ -2095,6 +2175,7 @@ function renderSpellsTab(c, prof) {
                     pip.addEventListener('click', () => {
                         slotInfo.used = isAvailable ? Math.min(slotInfo.max, slotInfo.used + 1) : Math.max(0, slotInfo.used - 1);
                         if (profile.casterType === 'pact' && profile.pactSlots?.level === lvl) sc.pactUsed = slotInfo.used;
+                        pendingSpellSyncReason = isAvailable ? 'Ajuste manual' : 'Recuperação manual';
                         updateAndSave();
                     });
                     pipsWrap.appendChild(pip);
@@ -2219,7 +2300,7 @@ function renderSpellsTab(c, prof) {
                         formula: `1d20${fmtMod(effectiveAtkBonus)}`,
                         options: { isAttack: true, attackKey, critThreshold: spellCritThreshold },
                         onBeforeRoll: () => {
-                            if (!spendSpellSlotIfNeeded(c, castLevel)) return false;
+                            if (!spendSpellSlotIfNeeded(c, castLevel, castLevel > sp.level ? `${sp.name} (${castLevel}º)` : sp.name)) return false;
                             if (sp.concentration) { setActiveConcentration(c, sp, castLevel); updateAndSave(); }
                             return true;
                         }
@@ -2785,6 +2866,7 @@ function renderShortRestSpellRecovery(c) {
                 return;
             }
             shortRestRecoveryPicks[opt.key] = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+            pendingSpellSyncReason = res.name;
             updateAndSave();
             const summary = res.recovered.map(r => `${r.count}× ${r.level}º`).join(', ');
             showToast(`${icon} <strong>${res.name}:</strong> recuperado(s) ${summary}!`, 3600);
@@ -3159,7 +3241,8 @@ function getDefaultCastLevel(sc, sp) {
 
 function castSpellFromAction(c, sp, castLevel, atkBonus, attackKey) {
     closeRollMenu();
-    if (!spendSpellSlotIfNeeded(c, castLevel)) return;
+    const castReason = castLevel > sp.level ? `${sp.name} (${castLevel}º)` : sp.name;
+    if (!spendSpellSlotIfNeeded(c, castLevel, castReason)) return;
 
     if (sp.concentration) {
         setActiveConcentration(c, sp, castLevel);
@@ -3324,7 +3407,7 @@ function createSpellTurnActionCard(c, sp, prof) {
                 formula: `1d20${fmtMod(effectiveAtkBonus)}`,
                 options: { isAttack: true, attackKey, critThreshold: spellCritThreshold },
                 onBeforeRoll: () => {
-                    if (!spendSpellSlotIfNeeded(c, castLevel)) return false;
+                    if (!spendSpellSlotIfNeeded(c, castLevel, castLevel > sp.level ? `${sp.name} (${castLevel}º)` : sp.name)) return false;
                     if (sp.concentration) { setActiveConcentration(c, sp, castLevel); updateAndSave(); }
                     return true;
                 }
@@ -3387,7 +3470,7 @@ function buildDivineSmiteBar(c) {
     bar.querySelector('[data-role="smite-undead"]').addEventListener('click', () => { smiteState.undeadOrFiend = !smiteState.undeadOrFiend; renderTurnActions(c); });
     bar.querySelector('[data-role="smite-crit"]').addEventListener('click', () => { smiteState.isCrit = !smiteState.isCrit; renderTurnActions(c); });
     bar.querySelector('[data-role="smite-cast"]').addEventListener('click', () => {
-        if (!spendSpellSlotIfNeeded(c, chosenLvl)) return;
+        if (!spendSpellSlotIfNeeded(c, chosenLvl, `Destruição Divina (${chosenLvl}º)`)) return;
         const extras = [];
         if (smiteState.undeadOrFiend) extras.push('Morto-Vivo/Corruptor');
         if (smiteState.isCrit) extras.push('CRÍTICO');
@@ -4031,7 +4114,7 @@ function renderAttacks(c) {
                     formula: `1d20${fmtMod(stats.hitBonus)}`,
                     options: { isAttack: true, attackKey, critThreshold: spellCritThreshold },
                     onBeforeRoll: () => {
-                        if (!spendSpellSlotIfNeeded(c, castLevel)) return false;
+                        if (!spendSpellSlotIfNeeded(c, castLevel, castLevel > sp.level ? `${sp.name} (${castLevel}º)` : sp.name)) return false;
                         if (sp.concentration) { setActiveConcentration(c, sp, castLevel); updateAndSave(); }
                         return true;
                     }
@@ -4832,7 +4915,6 @@ function renderInventory(c) {
         list.appendChild(cardWrap);
     });
 }
-
 function bindAccordionToggle(btnId, bodyId, chevronSelector = '.manage-chevron') {
     const btn = document.getElementById(btnId);
     const body = document.getElementById(bodyId);
@@ -5213,7 +5295,7 @@ function renderLevelUpDrawer(c) {
             const ownedIds = new Set([
                 ...sc.spells.map(sp => sp.id),
                 ...(preview.newSubclassSpells || [])
-                ]);
+            ]);
             const eligibleCantrips = OFFICIAL_SPELLS.filter(sp => sp.level === 0 && !ownedIds.has(sp.id) && (SPELL_CLASS_MAP[sp.id] || []).includes(preview.cantripSpellListId))
                 .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'));
 
@@ -5394,8 +5476,18 @@ function bindEvents() {
     document.getElementById('btn-inspiration').addEventListener('click', () => { if (!currentChar) return; currentChar.inspiration = !currentChar.inspiration; updateAndSave(); });
 
     const btnInit = document.getElementById('btn-initiative');
-    btnInit.addEventListener('click', () => { if (!currentChar) return; closeRollMenu(); rollDice('Iniciativa', `1d20${fmtMod(calculateInitiative(currentChar).total)}`); });
-    btnInit.addEventListener('contextmenu', (e) => { if (!currentChar) return; openRollMenu(e, { label: 'Iniciativa', formula: `1d20${fmtMod(calculateInitiative(currentChar).total)}` }); });
+    btnInit.addEventListener('click', () => {
+        if (!currentChar) return;
+        closeRollMenu();
+        rollDice(`${currentChar.name} • Iniciativa`, `1d20${fmtMod(calculateInitiative(currentChar).total)}`);
+    });
+    btnInit.addEventListener('contextmenu', (e) => {
+        if (!currentChar) return;
+        openRollMenu(e, {
+            label: `${currentChar.name} • Iniciativa`,
+            formula: `1d20${fmtMod(calculateInitiative(currentChar).total)}`
+        });
+    });
 
     document.getElementById('btn-heal').addEventListener('click', () => {
         if (!currentChar) return;
@@ -5473,12 +5565,14 @@ function bindEvents() {
         currentChar.activeEffects = [];
         (currentChar.resources || []).forEach(res => { if (res.recovery === 'short' || res.recovery === 'long') res.current = res.max; });
         getAllInventoryEntries(currentChar).forEach(({ item }) => {
-         if (item.chargesMax > 0 && (item.chargesRecovery === 'short' || item.chargesRecovery === 'long')) {
-            item.chargesCurrent = item.chargesMax;
-        }});
+            if (item.chargesMax > 0 && (item.chargesRecovery === 'short' || item.chargesRecovery === 'long')) {
+                item.chargesCurrent = item.chargesMax;
+            }
+        });
         for (let lvl = 1; lvl <= MAX_SPELL_LEVEL; lvl++) { if (sc.slots[lvl]) sc.slots[lvl].used = 0; }
         resetShortRestSpellRecovery(currentChar);
         shortRestRecoveryPicks = {};
+        pendingSpellSyncReason = 'Descanso Longo';
         updateAndSave();
         showToast(`🌙 <strong>Descanso Longo concluído!</strong> PV, recursos e espaços restaurados.${exhMsg}`, 3200);
     });
@@ -5688,14 +5782,15 @@ function bindEvents() {
         const { sc, profile } = ensureSpellcastingState(currentChar);
         (currentChar.resources || []).forEach(res => { if (res.recovery === 'short') res.current = res.max; });
         getAllInventoryEntries(currentChar).forEach(({ item }) => {
-        if (item.chargesMax > 0 && item.chargesRecovery === 'short') {
-        item.chargesCurrent = item.chargesMax;
-        }
+            if (item.chargesMax > 0 && item.chargesRecovery === 'short') {
+                item.chargesCurrent = item.chargesMax;
+            }
         });
         if (profile.pactSlots) {
             sc.pactUsed = 0;
             if (profile.casterType === 'pact' && sc.slots[profile.pactSlots.level]) sc.slots[profile.pactSlots.level].used = 0;
         }
+        pendingSpellSyncReason = 'Descanso Curto';
         updateAndSave();
         closeDrawers();
         showToast('⛺ <strong>Descanso Curto concluído!</strong>', 2800);

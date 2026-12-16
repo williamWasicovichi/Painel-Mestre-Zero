@@ -120,7 +120,7 @@
     }
 
     // ==========================================
-    // CABEÇALHO LIMPO: STATUS + MENU ENGRENAGEM
+    // CABEÇALHO LIMPO: STATUS + VERSÃO + ENGRENAGEM
     // ==========================================
 
     function updateBridgeBadge() {
@@ -141,7 +141,7 @@
         const storageBadge = document.getElementById('dm-storage-badge');
         if (storageBadge) storageBadge.style.display = 'none';
 
-        let info = { isElectron: false };
+        let info = { isElectron: false, version: '' };
         try {
             const res = await fetch('/api/ping');
             info = await res.json();
@@ -169,10 +169,10 @@
         leftGroup.appendChild(pill);
         updateBridgeBadge();
 
-        // Botão de engrenagem + menu suspenso no canto superior direito
+        // Versão + botão de engrenagem + menu suspenso no canto superior direito
         const menuWrap = document.createElement('div');
         menuWrap.id = 'dm-desktop-menu-wrap';
-        menuWrap.style.cssText = 'position:relative;display:flex;align-items:center;';
+        menuWrap.style.cssText = 'position:relative;display:flex;align-items:center;gap:6px;';
 
         const itemBtnStyle = [
             'width:100%', 'display:flex', 'align-items:center', 'justify-content:space-between',
@@ -182,6 +182,9 @@
         ].join(';');
 
         menuWrap.innerHTML = `
+            <span id="dm-version-badge"
+                style="display:none;align-items:center;font-size:10.5px;font-weight:800;letter-spacing:0.4px;color:#9398a3;background:#191a1f;border:1px solid #2e3038;border-radius:5px;padding:4px 7px;line-height:1;user-select:none;white-space:nowrap;"></span>
+
             <button type="button" id="btn-dm-gear" title="Configurações do Painel" aria-label="Configurações do Painel"
                 style="display:flex;align-items:center;justify-content:center;width:30px;height:30px;background:#1a1e28;color:#cbd5e1;border:1px solid #334155;border-radius:6px;cursor:pointer;padding:0;">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -227,8 +230,36 @@
 
         titleRow.appendChild(menuWrap);
 
+        const versionBadge = menuWrap.querySelector('#dm-version-badge');
         const gearBtn = menuWrap.querySelector('#btn-dm-gear');
         const dropdown = menuWrap.querySelector('#dm-desktop-dropdown');
+
+        function syncVersionBadge(rawVer, updater = null) {
+            const clean = String(rawVer || '').replace(/^v/i, '').trim();
+            if (!clean || !versionBadge) return;
+            const label = `v${clean}`;
+            const hasUpd = updater && (updater.status === 'available' || updater.status === 'downloaded');
+            versionBadge.textContent = hasUpd ? `${label} • Atualização` : label;
+            versionBadge.style.display = 'inline-flex';
+            versionBadge.style.cursor = info.isElectron ? 'pointer' : 'default';
+            if (hasUpd) {
+                versionBadge.style.borderColor = '#f59e0b';
+                versionBadge.style.color = '#fde68a';
+                versionBadge.style.background = 'rgba(245, 158, 11, 0.14)';
+                versionBadge.title = `Versão ${label} — Nova versão v${updater.availableVersion} disponível (clique para atualizar)`;
+            } else {
+                versionBadge.style.borderColor = '#2e3038';
+                versionBadge.style.color = '#9398a3';
+                versionBadge.style.background = '#191a1f';
+                versionBadge.title = info.isElectron
+                    ? `Versão atual: ${label} (clique para verificar atualizações)`
+                    : `Versão atual: ${label}`;
+            }
+        }
+
+        if (info.version) {
+            syncVersionBadge(info.version);
+        }
 
         function setMenuOpen(open) {
             dropdown.style.display = open ? 'flex' : 'none';
@@ -295,6 +326,7 @@
                 const uRes = await callCtrl({ action: 'updaterStatus' });
                 if (uRes.ok) {
                     const u = uRes.updater;
+                    syncVersionBadge(u.currentVersion, u);
                     appStatusEl.textContent = `v${u.currentVersion} • ${u.message || (uRes.hasToken ? 'Chave configurada.' : 'Sem chave de acesso.')}`;
                     if (u.status === 'available') {
                         actionBtn.style.display = '';
@@ -337,6 +369,18 @@
             });
 
             refresh();
+        }
+
+        if (info.isElectron) {
+            versionBadge?.addEventListener('click', openUpdatesModal);
+            callCtrl({ action: 'updaterStatus' })
+                .then(r => { if (r.ok) syncVersionBadge(r.updater.currentVersion, r.updater); })
+                .catch(() => {});
+            setTimeout(() => {
+                callCtrl({ action: 'updaterStatus' })
+                    .then(r => { if (r.ok) syncVersionBadge(r.updater.currentVersion, r.updater); })
+                    .catch(() => {});
+            }, 6500);
         }
 
         menuWrap.querySelector('#btn-dm-install-bridge')?.addEventListener('click', async (e) => {

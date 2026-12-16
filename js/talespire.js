@@ -61,7 +61,7 @@ function compute4d6DropLowest(rawDice = []) {
     return { dice, dropped, total };
 }
 
-// Simula uma rolagem simples quando está fora do TaleSpire
+// Simula uma rolagem localmente dentro do Painel do Mestre (sem enviar ao TaleSpire)
 function simulateFormula(formula) {
     let total = 0;
     const rolls = [];
@@ -84,6 +84,14 @@ function simulateFormula(formula) {
         }
     }
     return { total, rolls };
+}
+
+function getLocalNatD20Tag(formula, rolls) {
+    if (!/^1?d20(?:[+-]\d+)?$/i.test(String(formula || '').replace(/\s+/g, ''))) return '';
+    if (!Array.isArray(rolls) || rolls.length !== 1) return '';
+    if (rolls[0] === 20) return ' <strong style="color:#fde047;">★ NAT 20!</strong>';
+    if (rolls[0] === 1) return ' <strong style="color:#f87171;">💀 NAT 1!</strong>';
+    return '';
 }
 
 window.handleRollResult = async function (rollEvent) {
@@ -151,6 +159,7 @@ window.handleRollResult = async function (rollEvent) {
 
     pendingRolls.delete(payload.rollId);
 
+    const isLocal = Boolean(tracked.isLocal);
     const isAdvDis = tracked.mode === 'adv' || tracked.mode === 'dis';
 
     try {
@@ -159,7 +168,7 @@ window.handleRollResult = async function (rollEvent) {
         let discardedVal = null;
 
         if (isAdvDis && groups.length >= 2) {
-            const totals = api?.dice?.evaluateDiceResultsGroup
+            const totals = (!isLocal && api?.dice?.evaluateDiceResultsGroup)
                 ? await Promise.all(groups.map(g => api.dice.evaluateDiceResultsGroup(g)))
                 : groups.map(g => g._mockTotal);
 
@@ -171,11 +180,11 @@ window.handleRollResult = async function (rollEvent) {
             chosenVal = totals[chosenIndex];
             discardedVal = totals[chosenIndex === 0 ? 1 : 0];
 
-            if (api?.dice?.sendDiceResult) {
+            if (!isLocal && api?.dice?.sendDiceResult) {
                 await api.dice.sendDiceResult([chosenGroup], payload.rollId);
             }
         } else {
-            chosenVal = api?.dice?.evaluateDiceResultsGroup
+            chosenVal = (!isLocal && api?.dice?.evaluateDiceResultsGroup)
                 ? await api.dice.evaluateDiceResultsGroup(chosenGroup)
                 : chosenGroup._mockTotal;
         }
@@ -252,7 +261,7 @@ window.handleRollResult = async function (rollEvent) {
                     });
                     abilityDisplayVal = '6 atributos (4d6) rolados!';
                 } else {
-                    const groupVals = api?.dice?.evaluateDiceResultsGroup
+                    const groupVals = (!isLocal && api?.dice?.evaluateDiceResultsGroup)
                         ? await Promise.all(groups.map(g => api.dice.evaluateDiceResultsGroup(g)))
                         : groups.map(g => g._mockTotal);
 
@@ -299,30 +308,38 @@ window.handleRollResult = async function (rollEvent) {
             }
         }
 
-        const simTag = api?.dice ? '' : ' <span style="opacity:0.5;">[SIM]</span>';
+        if (tracked.silent) return;
+
+        const privPrefix = isLocal ? '🔒 ' : '';
         const critTag = isCrit
             ? ` <strong style="color:#fde047;">★ ACERTO CRÍTICO${critThreshold < 20 ? ` (${natD20})` : ''}!</strong>`
-            : '';
+            : (isLocal ? getLocalNatD20Tag(tracked.formula, chosenGroup?._mockRolls) : '');
         const concTag = tracked.isConcentrationSave
             ? (concLost
                 ? ` <strong style="color:#ef4444;">◆ CONCENTRAÇÃO PERDIDA! (CD ${tracked.dc})</strong>`
                 : ` <strong style="color:#22c55e;">◆ MANTEVE CONCENTRAÇÃO (CD ${tracked.dc})</strong>`)
             : '';
+        const diceTxt = (isLocal && Array.isArray(chosenGroup?._mockRolls) && chosenGroup._mockRolls.length > 0)
+            ? ` <span style="opacity:0.65;">[${chosenGroup._mockRolls.join(', ')}]</span>`
+            : '';
 
         if (isAdvDis) {
             const tag = tracked.mode === 'adv' ? 'Vantagem' : 'Desvantagem';
             showToast(
-                `<strong>${tracked.label} (${tag})</strong>${simTag} — resultado: <code>${chosenVal}</code> <span style="opacity:0.6;">(descartado: ${discardedVal})</span>${critTag}${concTag}`
+                `${privPrefix}<strong>${tracked.label} (${tag})</strong> — resultado: <strong>${chosenVal}</strong>${diceTxt} <span style="opacity:0.6;">(descartado: ${discardedVal})</span>${critTag}${concTag}`
             );
-        } else if (isCrit || tracked.isDeathSave || tracked.isHitDie || tracked.isLevelUpHp || tracked.isConcentrationSave || tracked.isAbilityRoll || tracked.isTempHp || !api?.dice) {
+        } else if (isLocal || isCrit || tracked.isDeathSave || tracked.isHitDie || tracked.isLevelUpHp || tracked.isConcentrationSave || tracked.isAbilityRoll || tracked.isTempHp || !api?.dice) {
             const displayVal = abilityDisplayVal !== null ? abilityDisplayVal : chosenVal;
+            const formulaTxt = (isLocal && tracked.formula && abilityDisplayVal === null)
+                ? `<code>${tracked.formula}</code>${diceTxt} = `
+                : '';
             showToast(
-                `<strong>${tracked.label}</strong>${simTag} — resultado: <code>${displayVal}</code>${critTag}${concTag}`
+                `${privPrefix}<strong>${tracked.label}</strong> — ${formulaTxt}<strong>${displayVal}</strong>${critTag}${concTag}`
             );
         }
     } catch (err) {
         console.error('Erro ao processar resultado:', err);
-        if (isAdvDis && api?.dice?.sendDiceResult) {
+        if (!isLocal && isAdvDis && api?.dice?.sendDiceResult) {
             api.dice.sendDiceResult(groups, payload.rollId);
         }
     }
@@ -331,11 +348,14 @@ window.handleRollResult = async function (rollEvent) {
 export function rollDice(label, formula, mode = 'normal', options = {}) {
     const baseFormula = String(formula).replace(/\s+/g, '').replace(/\+0$/, '');
     const api = window.TS || window.com?.bouncyrock?.talespire;
+    // No Painel do Mestre, todas as rolagens são discretas (locais) por padrão,
+    // sem aparecer para os jogadores no TaleSpire.
+    const sendToTaleSpire = Boolean(options.sendToTaleSpire);
 
-    // Dano fixo sem dados (ex: Zarabatana "1" ou "1+3") — evita rejeição no putDiceInTray do TaleSpire
+    // Dano fixo sem dados (ex: Zarabatana "1" ou "1+3")
     if (!Array.isArray(options.groupSlots) && !/d\d+/i.test(baseFormula)) {
         const fixedTotal = simulateFormula(baseFormula).total;
-        showToast(`<strong>${label}</strong> — valor fixo: <strong>${fixedTotal}</strong> <code>(${baseFormula})</code>`);
+        showToast(`🔒 <strong>${label}</strong> — valor fixo: <strong>${fixedTotal}</strong> <code>(${baseFormula})</code>`);
         return;
     }
 
@@ -361,6 +381,7 @@ export function rollDice(label, formula, mode = 'normal', options = {}) {
     const gIdx = options.gIdx ?? null;
     const spellName = options.spellName || '';
     const attackKey = options.attackKey || null;
+    const silent = Boolean(options.silent);
     const needsTracking = isAdvDis || isAttack || isDeathSave || isHitDie || isLevelUpHp || isConcentrationSave || isAbilityRoll || isTempHp || isInitiative;
 
     if (groupSlots && groupSlots.length > 0) {
@@ -389,12 +410,13 @@ export function rollDice(label, formula, mode = 'normal', options = {}) {
     }
 
     const trackPayload = {
-        label, mode, isAttack, critThreshold, isDeathSave, isHitDie, hitDiceCount, hitDieSize,
+        label, formula: baseFormula, mode, isAttack, critThreshold, isDeathSave, isHitDie, hitDiceCount, hitDieSize,
         isTempHp, isLevelUpHp, isConcentrationSave, isAbilityRoll, rollStyle, dc,
-        abilitySlot, groupSlots, gIdx, spellName, attackKey, isInitiative, initKey
+        abilitySlot, groupSlots, gIdx, spellName, attackKey, isInitiative, initKey, silent,
+        isLocal: !sendToTaleSpire || !api?.dice?.putDiceInTray
     };
 
-    if (api && api.dice && api.dice.putDiceInTray) {
+    if (sendToTaleSpire && api && api.dice && api.dice.putDiceInTray) {
         showToast(toastMsg);
 
         api.dice.putDiceInTray(diceTray, isAdvDis)
@@ -408,8 +430,8 @@ export function rollDice(label, formula, mode = 'normal', options = {}) {
                 showToast(`<strong>Erro TaleSpire:</strong> ${err?.cause || err?.message || JSON.stringify(err)}`);
             });
     } else {
-        // MODO SIMULADOR (fora do TaleSpire)
-        const fakeRollId = 'sim_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
+        // ROLAGEM DISCRETA (SOMENTE NO PAINEL DO MESTRE)
+        const fakeRollId = 'gm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
         if (needsTracking) {
             pendingRolls.set(fakeRollId, trackPayload);
             const resultsGroups = diceTray.map(item => {
@@ -422,9 +444,13 @@ export function rollDice(label, formula, mode = 'normal', options = {}) {
             });
         } else {
             const r = simulateFormula(baseFormula);
-            showToast(
-                `<strong>${label}</strong> <span style="opacity:0.5;">[SIM]</span> — <code>${baseFormula}</code> = <strong>${r.total}</strong>`
-            );
+            const diceTxt = r.rolls.length > 0 ? ` <span style="opacity:0.65;">[${r.rolls.join(', ')}]</span>` : '';
+            const natTag = getLocalNatD20Tag(baseFormula, r.rolls);
+            if (!silent) {
+                showToast(
+                    `🔒 <strong>${label}</strong> — <code>${baseFormula}</code>${diceTxt} = <strong>${r.total}</strong>${natTag}`
+                );
+            }
         }
     }
 }
@@ -503,13 +529,14 @@ window.handleCreatureSelectionChange = async function (event) {
         detail: { creatureId }
     }));
 };
+
 window.handleChatMessage = function (event) {
     const p = event?.payload || event || {};
     const raw = p.body ?? p.message ?? p.text ?? p.content ?? '';
     const text = String(raw).replace(/<[^>]+>/g, '').trim();
     if (!text) return;
 
-    const hpMatch = text.match(/\[PV\]\s*(.+?)\s*[•\-:|–—]\s*(\d+)(?:\s*\(\+(\d+)\))?/i);
+    const hpMatch = text.match(/\[PV\]\s*(.+?)(?:\s*•\s*|\s+[-:|–—]\s+)(\d+)(?:\s*\(\+(\d+)\))?/i);
     if (hpMatch) {
         window.dispatchEvent(new CustomEvent('ts:playerHpSync', {
             detail: {
@@ -521,7 +548,7 @@ window.handleChatMessage = function (event) {
         return;
     }
 
-    const condMatch = text.match(/\[COND\]\s*(.+?)\s*[•\-:|–—]\s*(.+)/i);
+    const condMatch = text.match(/\[COND\]\s*(.+?)(?:\s*•\s*|\s+[-:|–—]\s+)(.+)/i);
     if (condMatch) {
         const rawList = condMatch[2].trim();
         const conditions = /^nenhuma$/i.test(rawList)
@@ -534,5 +561,69 @@ window.handleChatMessage = function (event) {
                 conditions
             }
         }));
+        return;
     }
+
+    const magicMatch = text.match(/\[MAGIA\]\s*(.+?)(?:\s*•\s*|\s+[-:|–—]\s+)(.+)/i);
+    if (magicMatch) {
+        let body = magicMatch[2].trim();
+        let reason = '';
+
+        const pipeIdx = body.indexOf('|');
+        if (pipeIdx !== -1) {
+            reason = body.slice(pipeIdx + 1).trim();
+            body = body.slice(0, pipeIdx).trim();
+        } else {
+            const parenMatch = body.match(/\(([^()]+)\)\s*$/);
+            if (parenMatch) {
+                reason = parenMatch[1].trim();
+                body = body.slice(0, parenMatch.index).trim();
+            }
+        }
+
+        const slots = {};
+        let pact = null;
+
+        body.split(/[,;]+/).map(s => s.trim()).filter(Boolean).forEach(part => {
+            const pactMatch = part.match(/^(?:pacto|p)(?:\s*(\d+)[º°]?)?\s*:\s*(\d+)\s*\/\s*(\d+)$/i);
+            if (pactMatch) {
+                const lvl = pactMatch[1] ? parseInt(pactMatch[1], 10) : null;
+                const rem = Math.max(0, parseInt(pactMatch[2], 10) || 0);
+                const max = Math.max(0, parseInt(pactMatch[3], 10) || 0);
+                pact = { level: lvl, rem: Math.min(rem, max), max };
+                return;
+            }
+            const slotMatch = part.match(/^(\d+)[º°]?\s*:\s*(\d+)\s*\/\s*(\d+)$/i);
+            if (slotMatch) {
+                const lvl = parseInt(slotMatch[1], 10);
+                const rem = Math.max(0, parseInt(slotMatch[2], 10) || 0);
+                const max = Math.max(0, parseInt(slotMatch[3], 10) || 0);
+                if (lvl >= 1 && lvl <= 9) {
+                    slots[lvl] = { rem: Math.min(rem, max), max };
+                }
+            }
+        });
+
+        if (Object.keys(slots).length > 0 || pact) {
+            window.dispatchEvent(new CustomEvent('ts:playerSpellSlotsSync', {
+                detail: {
+                    name: magicMatch[1].trim(),
+                    slots,
+                    pact,
+                    reason
+                }
+            }));
+        }
+        return;
+    }
+    const xpMatch = text.match(/\[XP\]\s*(.+?)(?:\s*•\s*|\s+[-:|–—]\s+)(\d+)(?:\s*\(([+-]?\d+)\))?/i);
+    if (xpMatch) {
+        window.dispatchEvent(new CustomEvent('ts:playerXpSync', {
+            detail: {
+                name: xpMatch[1].trim(),
+                xpTotal: Math.max(0, parseInt(xpMatch[2], 10) || 0),
+                delta: xpMatch[3] !== undefined ? parseInt(xpMatch[3], 10) : null
+            }
+        }));
+    }    
 };

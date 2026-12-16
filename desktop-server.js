@@ -96,6 +96,16 @@ function startDesktopServer({
 } = {}) {
     fs.mkdirSync(dataDir, { recursive: true });
 
+    let appVersion = '';
+    try {
+        const pkgPath = path.join(rootDir, 'package.json');
+        if (fs.existsSync(pkgPath)) {
+            appVersion = String(JSON.parse(fs.readFileSync(pkgPath, 'utf8')).version || '').trim();
+        }
+    } catch {
+        appVersion = '';
+    }
+
     const clients = new Set();
     const pendingRpcMap = new Map(); // rpcId -> originClient
 
@@ -144,6 +154,7 @@ function startDesktopServer({
                 ok: true,
                 desktop: true,
                 isElectron,
+                version: appVersion,
                 symbioteOnline: Boolean(getSymbioteClient()),
                 dataDir
             }));

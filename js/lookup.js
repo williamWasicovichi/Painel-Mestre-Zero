@@ -66,8 +66,9 @@ const ABILITY_PT_LABELS = {
 };
 
 let ui = {
-    subtab: 'spells', // 'spells' | 'items' | 'classes' | 'races' | 'backgrounds' | 'feats' | 'rules' | 'notes'
+    subtab: 'spells', // 'spells' | 'items' | 'classes' | 'races' | 'backgrounds' | 'feats' | 'rules' | 'notes' | 'shops' | 'treasure' | 'log'
     query: '',
+    logQuery: '',
     spellLevel: 'all',
     spellClasses: [],
     itemTypes: [],
@@ -126,6 +127,92 @@ function ensureHomebrewState() {
     if (!Array.isArray(state.homebrew)) state.homebrew = [];
     return state;
 }
+
+const MAX_TABLE_LOG_ENTRIES = 500;
+
+function pad2Log(n) {
+    return String(Math.max(0, parseInt(n, 10) || 0)).padStart(2, '0');
+}
+
+function migrateLegacySessionLogs(state) {
+    if (!Array.isArray(state.sessions)) return false;
+    let changed = false;
+
+    state.sessions.forEach(sess => {
+        if (!Array.isArray(sess?.entries)) return;
+        const legacy = sess.entries.filter(e => e && e.type === 'table_log');
+        if (legacy.length === 0) return;
+
+        legacy.forEach(e => {
+            const d = e.createdAt ? new Date(e.createdAt) : new Date();
+            const date = `${pad2Log(d.getDate())}/${pad2Log(d.getMonth() + 1)}/${d.getFullYear()}`;
+            let time = `${pad2Log(d.getHours())}:${pad2Log(d.getMinutes())}`;
+            let text = String(e.title || '').trim();
+            const hm = text.match(/^\[(\d{2}:\d{2})\]\s*(.+)$/);
+            if (hm) {
+                time = hm[1];
+                text = hm[2].trim();
+            }
+            if (text) {
+                state.tableLog.push({
+                    id: e.id || `tlog_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+                    date,
+                    time,
+                    text,
+                    ts: e.createdAt || Date.now()
+                });
+            }
+        });
+
+        sess.entries = sess.entries.filter(e => !e || e.type !== 'table_log');
+        changed = true;
+    });
+
+    if (changed) {
+        state.tableLog.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+        if (state.tableLog.length > MAX_TABLE_LOG_ENTRIES) {
+            state.tableLog.length = MAX_TABLE_LOG_ENTRIES;
+        }
+    }
+    return changed;
+}
+
+function ensureTableLogState() {
+    const state = getDmState();
+    if (!Array.isArray(state.tableLog)) state.tableLog = [];
+    if (migrateLegacySessionLogs(state)) {
+        saveDmState();
+    }
+    return state;
+}
+
+export function appendTableLog(text) {
+    const clean = String(text || '').trim();
+    if (!clean) return;
+
+    const state = ensureTableLogState();
+    const now = new Date();
+    const date = `${pad2Log(now.getDate())}/${pad2Log(now.getMonth() + 1)}/${now.getFullYear()}`;
+    const time = `${pad2Log(now.getHours())}:${pad2Log(now.getMinutes())}`;
+
+    state.tableLog.unshift({
+        id: `tlog_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        date,
+        time,
+        text: clean,
+        ts: now.getTime()
+    });
+
+    if (state.tableLog.length > MAX_TABLE_LOG_ENTRIES) {
+        state.tableLog.length = MAX_TABLE_LOG_ENTRIES;
+    }
+
+    saveDmState();
+    if (ui.subtab === 'log') {
+        renderLookupTab();
+    }
+}
+
 
 function normalizeItemType(rawType = '') {
     const t = norm(rawType);
@@ -1237,6 +1324,7 @@ function renderCheckboxGrid(items, selectedList, prefix, onChangeAttr) {
 
 export function initLookupModule() {
     buildOfficialCatalog();
+    ensureTableLogState();
     if (!escKeyBound) {
         escKeyBound = true;
         document.addEventListener('keydown', (e) => {
@@ -1259,6 +1347,7 @@ export function renderLookupTab() {
     if (!container) return;
 
     const state = ensureHomebrewState();
+    ensureTableLogState();
     if (typeof state.notes !== 'string') state.notes = '';
 
     const cat = getMergedCatalog();
@@ -1274,7 +1363,8 @@ export function renderLookupTab() {
         { id: 'rules',       label: 'REGRAS / CONDIÇÕES' },
         { id: 'notes',       label: 'NOTAS' },
         { id: 'shops',       label: 'LOJAS' },
-        { id: 'treasure',    label: 'TESOURO' }
+        { id: 'treasure',    label: 'TESOURO' },
+        { id: 'log',         label: 'LOG' }
     ];
 
     container.innerHTML = `
@@ -1290,7 +1380,9 @@ export function renderLookupTab() {
                 ? '<div id="dm-shops-root"></div>'
                 : (ui.subtab === 'treasure'
                     ? '<div id="dm-treasure-root"></div>'
-                    : renderCompendiumPane(cat, q)))
+                    : (ui.subtab === 'log'
+                        ? renderLogPane(state)
+                        : renderCompendiumPane(cat, q))))
         }
 
         ${renderHomebrewModal()}
@@ -1316,6 +1408,70 @@ function renderNotesPane(state) {
                 placeholder="Ganchos de aventura, pistas, locais, tesouros pendentes, lembretes da sessão...">${esc(state.notes)}</textarea>
             <div class="dm-lookup-actions">
                 <button type="button" class="btn-small" id="btn-save-notes">SALVAR NOTAS</button>
+            </div>
+        </div>
+    `;
+}
+
+function renderLogPane(state) {
+    const allLogs = Array.isArray(state.tableLog) ? state.tableLog : [];
+    const q = norm(ui.logQuery.trim());
+    const filtered = q
+        ? allLogs.filter(item => norm(`${item.date} ${item.time} ${item.text}`).includes(q))
+        : allLogs;
+
+    // Agrupa por dia real (DD/MM/AAAA) mantendo a ordem mais recente primeiro
+    const groups = new Map();
+    filtered.forEach(item => {
+        const day = item.date || 'Sem data';
+        if (!groups.has(day)) groups.set(day, []);
+        groups.get(day).push(item);
+    });
+
+    const daysHtml = groups.size === 0
+        ? `<p class="empty-msg" style="padding:24px 0;">${allLogs.length === 0
+            ? 'Nenhum registro no log ainda.<br>Alterações de PV, Condições, Magia, XP e rolagens da Ficha 5e aparecerão aqui.'
+            : 'Nenhum registro encontrado para esta busca.'}</p>`
+        : Array.from(groups.entries()).map(([day, items]) => `
+            <div style="border:1px solid var(--border-subtle); border-radius:6px; background:#12151b; overflow:hidden;">
+                <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 10px; background:rgba(255,255,255,0.04); border-bottom:1px solid var(--border-subtle);">
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <strong style="font-size:12px; color:#f8fafc;">${esc(day)}</strong>
+                        <span class="label-xs">${items.length} ${items.length === 1 ? 'registro' : 'registros'}</span>
+                    </div>
+                    <button type="button" class="btn-del" data-log-del-day="${esc(day)}" title="Apagar todos os registros deste dia">🗑</button>
+                </div>
+                <div style="display:flex; flex-direction:column;">
+                    ${items.map((it, idx) => `
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:5px 10px; ${idx > 0 ? 'border-top:1px solid rgba(255,255,255,0.05);' : ''} font-family:ui-monospace, SFMono-Regular, Consolas, monospace; font-size:12px; line-height:1.4;">
+                            <span style="min-width:0; word-break:break-word; color:#e2e8f0;">
+                                <span style="color:var(--text-muted); margin-right:6px;">[${esc(it.time || '--:--')}]</span>${esc(it.text)}
+                            </span>
+                            <button type="button" class="btn-del" data-log-del="${esc(it.id)}" title="Apagar linha" style="flex-shrink:0;">×</button>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+        `).join('');
+
+    return `
+        <div class="ddb-box dm-lookup-card">
+            <div class="dm-lookup-head">
+                <div>
+                    <span class="section-title">LOG DA MESA</span>
+                    <span class="label-xs" style="margin-left:8px;">${allLogs.length} ${allLogs.length === 1 ? 'linha' : 'linhas'}</span>
+                </div>
+                <button type="button" class="btn-outline dm-hb-del-btn" id="btn-log-clear-all" ${allLogs.length === 0 ? 'disabled' : ''}>LIMPAR TUDO</button>
+            </div>
+
+            <div class="dm-npc-search-row" style="margin-bottom:0;">
+                <input type="text" id="dm-log-search" class="dm-campaign-input"
+                    placeholder="Filtrar log (jogador, XP, PV, magia, data)..." value="${esc(ui.logQuery)}">
+                ${ui.logQuery ? '<button type="button" class="btn-outline" id="btn-log-clear-search">LIMPAR</button>' : ''}
+            </div>
+
+            <div class="dm-lookup-results" style="gap:10px;">
+                ${daysHtml}
             </div>
         </div>
     `;
@@ -1585,6 +1741,78 @@ function bindLookupEvents(container, state) {
         saveDmState(true);
         showToast('Notas da campanha salvas.', 2200);
     });
+
+    // Eventos da aba LOG
+    const logSearchInp = container.querySelector('#dm-log-search');
+    logSearchInp?.addEventListener('input', (e) => {
+        ui.logQuery = e.target.value;
+        const pos = e.target.selectionStart;
+        renderLookupTab();
+        const next = container.querySelector('#dm-log-search');
+        if (next) {
+            next.focus();
+            next.setSelectionRange(pos, pos);
+        }
+    });
+
+    container.querySelector('#btn-log-clear-search')?.addEventListener('click', () => {
+        ui.logQuery = '';
+        renderLookupTab();
+    });
+
+    container.querySelectorAll('[data-log-del]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const id = btn.dataset.logDel;
+            state.tableLog = (state.tableLog || []).filter(item => item.id !== id);
+            saveDmState();
+            renderLookupTab();
+        });
+    });
+
+    container.querySelectorAll('[data-log-del-day]').forEach(btn => {
+        let timer = null;
+        btn.addEventListener('click', () => {
+            if (btn.dataset.confirming !== '1') {
+                btn.dataset.confirming = '1';
+                btn.textContent = 'CONFIRMAR?';
+                clearTimeout(timer);
+                timer = setTimeout(() => {
+                    btn.dataset.confirming = '';
+                    btn.textContent = '🗑';
+                }, 3500);
+                return;
+            }
+            clearTimeout(timer);
+            const day = btn.dataset.logDelDay;
+            state.tableLog = (state.tableLog || []).filter(item => item.date !== day);
+            saveDmState(true);
+            renderLookupTab();
+            showToast(`Registros de <strong>${esc(day)}</strong> apagados.`, 2400);
+        });
+    });
+
+    const clearAllBtn = container.querySelector('#btn-log-clear-all');
+    if (clearAllBtn) {
+        let clearTimer = null;
+        clearAllBtn.addEventListener('click', () => {
+            if (clearAllBtn.dataset.confirming !== '1') {
+                clearAllBtn.dataset.confirming = '1';
+                clearAllBtn.textContent = 'CONFIRMAR LIMPEZA?';
+                clearTimeout(clearTimer);
+                clearTimer = setTimeout(() => {
+                    clearAllBtn.dataset.confirming = '';
+                    clearAllBtn.textContent = 'LIMPAR TUDO';
+                }, 3500);
+                return;
+            }
+            clearTimeout(clearTimer);
+            state.tableLog = [];
+            ui.logQuery = '';
+            saveDmState(true);
+            renderLookupTab();
+            showToast('Log da mesa limpo.', 2400);
+        });
+    }
 
     // Eventos da janela suspensa de Homebrew
     if (hbModal.open) {

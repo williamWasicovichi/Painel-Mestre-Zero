@@ -1,6 +1,6 @@
 {
   "name": "painel-do-mestre-5e",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Painel do Mestre 5e + Ficha 5e com ponte local para TaleSpire",
   "main": "electron-main.js",
   "scripts": {

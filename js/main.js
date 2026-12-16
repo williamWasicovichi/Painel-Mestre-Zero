@@ -1,10 +1,10 @@
 import { rollDice, showToast } from './talespire.js';
 import { initMonstersModule, renderMonstersTab } from './bestiary.js';
-import { initSessionsModule, openSessionsDrawer, renderSessionsDrawer, logTableEventToActiveSession } from './sessions.js';
+import { initSessionsModule, openSessionsDrawer, renderSessionsDrawer } from './sessions.js';
 import { initInitiativeModule, renderInitiativeTab, addMonsterInstanceToInitiative, addSheetCharacterToInitiative } from './initiative.js';
 import { initNpcsModule, renderNpcsTab } from './npcs.js';
 import { initMapsModule, renderMapsTab } from './maps.js';
-import { initLookupModule, renderLookupTab } from './lookup.js';
+import { initLookupModule, renderLookupTab, appendTableLog } from './lookup.js';
 import {
     initDmStorage,
     getDmState,
@@ -172,8 +172,13 @@ function initSheetTabRole() {
         const msg = ev.data;
         if (!msg || typeof msg !== 'object') return;
 
-        if (msg.type === 'sheet:ready') {
-            postRoleToSheetFrame(sel.value);
+        if ((msg.type === 'sheet:spellSlotsSync' || msg.type === 'sheet:xpSync') && msg.text) {
+         window.handleChatMessage?.({ payload: { body: msg.text } });
+        return;
+        }
+
+        if (msg.type === 'sheet:spellSlotsSync' && msg.text) {
+            window.handleChatMessage?.({ payload: { body: msg.text } });
             return;
         }
 
@@ -453,16 +458,25 @@ function renderParty() {
             : '';
 
         const slotPills = [];
+        let hasSpentSlots = false;
         for (let lvl = 1; lvl <= 9; lvl++) {
             const s = sc.slots[lvl];
             if (s && s.max > 0) {
                 const rem = Math.max(0, s.max - s.used);
-                slotPills.push(`<span class="dm-slot-pill ${rem === 0 ? 'is-empty' : ''}" data-slot-lvl="${lvl}" title="Clique esquerdo: gastar | Clique direito: recuperar">${lvl}º: ${rem}/${s.max}</span>`);
+                if (s.used > 0) hasSpentSlots = true;
+                const stateCls = rem === 0 ? 'is-empty' : (s.used > 0 ? 'is-spent' : '');
+                slotPills.push(`<span class="dm-slot-pill ${stateCls}" data-slot-lvl="${lvl}" title="Clique esquerdo: gastar | Clique direito: recuperar">${lvl}º: ${rem}/${s.max}</span>`);
             }
         }
         if (profile.casterType === 'multiclass' && profile.pactSlots?.count > 0) {
-            const pRem = Math.max(0, profile.pactSlots.count - (sc.pactUsed || 0));
-            slotPills.push(`<span class="dm-slot-pill is-pact ${pRem === 0 ? 'is-empty' : ''}" data-pact-slot="1" title="Clique esquerdo: gastar | Clique direito: recuperar">Pacto ${profile.pactSlots.level}º: ${pRem}/${profile.pactSlots.count}</span>`);
+            const pUsed = sc.pactUsed || 0;
+            const pRem = Math.max(0, profile.pactSlots.count - pUsed);
+            if (pUsed > 0) hasSpentSlots = true;
+            const stateCls = pRem === 0 ? 'is-empty' : (pUsed > 0 ? 'is-spent' : '');
+            slotPills.push(`<span class="dm-slot-pill is-pact ${stateCls}" data-pact-slot="1" title="Clique esquerdo: gastar | Clique direito: recuperar">Pacto ${profile.pactSlots.level}º: ${pRem}/${profile.pactSlots.count}</span>`);
+        }
+        if (hasSpentSlots) {
+            slotPills.push(`<button type="button" class="dm-slot-reset-btn" data-recover-pc-slots="1" title="Recuperar todos os espaços de magia de ${escapeHtml(pc.name)}">↺ Recuperar</button>`);
         }
 
         const card = document.createElement('article');
@@ -614,12 +628,24 @@ function renderParty() {
             const lvl = parseInt(pill.dataset.slotLvl, 10);
             pill.addEventListener('click', () => {
                 const s = sc.slots[lvl];
-                if (s && s.used < s.max) { s.used++; saveDmState(); renderParty(); }
+                if (s && s.used < s.max) {
+                    s.used++;
+                    if (profile.casterType === 'pact' && profile.pactSlots?.level === lvl) sc.pactUsed = s.used;
+                    saveDmState();
+                    renderParty();
+                    renderInitiativeTab();
+                }
             });
             pill.addEventListener('contextmenu', (e) => {
                 e.preventDefault();
                 const s = sc.slots[lvl];
-                if (s && s.used > 0) { s.used--; saveDmState(); renderParty(); }
+                if (s && s.used > 0) {
+                    s.used--;
+                    if (profile.casterType === 'pact' && profile.pactSlots?.level === lvl) sc.pactUsed = s.used;
+                    saveDmState();
+                    renderParty();
+                    renderInitiativeTab();
+                }
             });
         });
 
@@ -628,6 +654,7 @@ function renderParty() {
                 sc.pactUsed = (sc.pactUsed || 0) + 1;
                 saveDmState();
                 renderParty();
+                renderInitiativeTab();
             }
         });
         card.querySelector('[data-pact-slot]')?.addEventListener('contextmenu', (e) => {
@@ -636,7 +663,19 @@ function renderParty() {
                 sc.pactUsed--;
                 saveDmState();
                 renderParty();
+                renderInitiativeTab();
             }
+        });
+
+        card.querySelector('[data-recover-pc-slots]')?.addEventListener('click', () => {
+            for (let lvl = 1; lvl <= 9; lvl++) {
+                if (sc.slots[lvl]) sc.slots[lvl].used = 0;
+            }
+            sc.pactUsed = 0;
+            saveDmState();
+            renderParty();
+            renderInitiativeTab();
+            showToast(`🔮 Espaços de magia de <strong>${escapeHtml(pc.name)}</strong> recuperados!`, 2600);
         });
 
         listEl.appendChild(card);
@@ -653,12 +692,12 @@ function bindEvents() {
                 p.classList.toggle('active', isTarget);
                 p.classList.toggle('hidden', !isTarget);
             });
-        
         });
     });
+
     document.getElementById('btn-open-sessions')?.addEventListener('click', () => {
-             openSessionsDrawer();
-           });
+        openSessionsDrawer();
+    });
 
     const fileInput = document.getElementById('import-party-file');
     document.getElementById('btn-import-party')?.addEventListener('click', () => {
@@ -704,6 +743,7 @@ function bindEvents() {
         });
         saveDmState(true);
         renderParty();
+        renderInitiativeTab();
         showToast('⛺ <strong>Descanso Curto</strong> aplicado ao grupo (espaços de Pacto restaurados).', 3000);
     });
 
@@ -717,12 +757,14 @@ function bindEvents() {
             pc.hpTemp = 0;
             sc.concentration = null;
             sc.pactUsed = 0;
+            pc.spellRecoveryUsed = { arcane: false, natural: false };
             for (let lvl = 1; lvl <= 9; lvl++) {
                 if (sc.slots[lvl]) sc.slots[lvl].used = 0;
             }
         });
         saveDmState(true);
         renderParty();
+        renderInitiativeTab();
         showToast('🌙 <strong>Descanso Longo</strong> aplicado a todo o grupo!', 3000);
     });
 }
@@ -780,7 +822,8 @@ window.addEventListener('ts:dmStorageHydrated', () => {
 });
 
 boot();
-// Sincronização automática de PV vindo da Ficha 5e (via TaleSpire)
+
+// Sincronização automática de PV, Condições e Espaços de Magia vindo da Ficha 5e (via TaleSpire)
 function findSyncedTargets(state, name) {
     const targetKey = normKey(name);
     const partyList = state.party || [];
@@ -839,10 +882,7 @@ window.addEventListener('ts:playerHpSync', (ev) => {
     const tempTxt = newTemp > 0 ? ` (+${newTemp} temp)` : (oldTemp > 0 ? ' (temp zerado)' : '');
     showToast(`❤️ <strong>${escapeHtml(displayName)}</strong>: <strong>${newHp}/${maxHp} PV</strong>${tempTxt}`, 3200);
 
-    logTableEventToActiveSession({
-        title: `${displayName}: ${newHp}/${maxHp} PV${tempTxt}`,
-        notes: 'Sincronizado automaticamente pela Ficha 5e.'
-    });
+    appendTableLog(`${displayName}: ${newHp}/${maxHp} PV${tempTxt}`);
 });
 
 function resolveConditionIds(rawList = []) {
@@ -877,8 +917,121 @@ window.addEventListener('ts:playerConditionsSync', (ev) => {
     const label = labels.length ? labels.join(', ') : 'Nenhuma';
     showToast(`⚡ <strong>${escapeHtml(displayName)}</strong> — Condições: ${escapeHtml(label)}`, 3200);
 
-    logTableEventToActiveSession({
-        title: `${displayName}: Condições → ${label}`,
-        notes: 'Sincronizado automaticamente pela Ficha 5e.'
+    appendTableLog(`${displayName}: Condições → ${label}`);
+});
+
+window.addEventListener('ts:playerSpellSlotsSync', (ev) => {
+    const { name, slots, pact, reason } = ev.detail || {};
+    if (!name) return;
+
+    const state = getDmState();
+    const { pc } = findSyncedTargets(state, name);
+    if (!pc) return;
+
+    const { sc, profile } = ensurePcSlots(pc);
+    const changes = [];
+    let totalDiff = 0;
+    const purePactLvl = (profile.casterType === 'pact' && profile.pactSlots?.count > 0)
+        ? profile.pactSlots.level
+        : null;
+
+    Object.entries(slots || {}).forEach(([lvlStr, info]) => {
+        const lvl = parseInt(lvlStr, 10);
+        if (pact && lvl === purePactLvl) return;
+        const s = sc.slots?.[lvl];
+        if (!s || !info) return;
+
+        const oldMax = s.max || 0;
+        const oldUsed = s.used || 0;
+        const oldRem = Math.max(0, oldMax - oldUsed);
+
+        if (info.max > 0 && info.max !== oldMax) {
+            s.max = info.max;
+            sc.manualSlots = true;
+        }
+
+        const newUsed = Math.max(0, Math.min(s.max, s.max - info.rem));
+        const newRem = Math.max(0, s.max - newUsed);
+
+        if (newUsed !== oldUsed || s.max !== oldMax) {
+            s.used = newUsed;
+            const diff = newRem - oldRem;
+            totalDiff += diff;
+            const diffTxt = diff !== 0 ? ` (${diff > 0 ? '+' : ''}${diff})` : '';
+            changes.push(`${lvl}º: ${newRem}/${s.max}${diffTxt}`);
+        }
     });
+
+    if (pact && (profile.pactSlots || pact.max > 0)) {
+        const pactLvl = pact.level || profile.pactSlots?.level || null;
+        const pMax = pact.max > 0 ? pact.max : (profile.pactSlots?.count || 0);
+        if (pMax > 0) {
+            const oldPactUsed = purePactLvl && sc.slots?.[purePactLvl]
+                ? (sc.slots[purePactLvl].used || 0)
+                : (sc.pactUsed || 0);
+            const oldPactMax = purePactLvl && sc.slots?.[purePactLvl]?.max
+                ? sc.slots[purePactLvl].max
+                : (profile.pactSlots?.count || pMax);
+            const oldPactRem = Math.max(0, oldPactMax - oldPactUsed);
+
+            const newPactUsed = Math.max(0, Math.min(pMax, pMax - pact.rem));
+            const newPactRem = Math.max(0, pMax - newPactUsed);
+
+            if (newPactUsed !== oldPactUsed || pMax !== oldPactMax) {
+                sc.pactUsed = newPactUsed;
+                if (profile.casterType === 'pact' && pactLvl && sc.slots?.[pactLvl]) {
+                    if (pMax !== sc.slots[pactLvl].max) {
+                        sc.slots[pactLvl].max = pMax;
+                        sc.manualSlots = true;
+                    }
+                    sc.slots[pactLvl].used = newPactUsed;
+                }
+                const diff = newPactRem - oldPactRem;
+                totalDiff += diff;
+                const diffTxt = diff !== 0 ? ` (${diff > 0 ? '+' : ''}${diff})` : '';
+                const pactLabel = pactLvl ? `Pacto ${pactLvl}º` : 'Pacto';
+                changes.push(`${pactLabel}: ${newPactRem}/${pMax}${diffTxt}`);
+            }
+        }
+    }
+
+    if (changes.length === 0) return;
+
+    saveDmState();
+    renderParty();
+    renderInitiativeTab();
+
+    const displayName = pc.name || name;
+    const actionLabel = totalDiff < 0
+        ? 'gastou espaço'
+        : (totalDiff > 0 ? 'recuperou espaço' : 'atualizou espaços');
+    const icon = totalDiff < 0 ? '✨' : '🔮';
+    const reasonTxt = reason ? ` • ${reason}` : '';
+    const summary = changes.join(', ');
+
+    showToast(
+        `${icon} <strong>${escapeHtml(displayName)}</strong> (${actionLabel}${escapeHtml(reasonTxt)}): <strong>${escapeHtml(summary)}</strong>`,
+        3600
+    );
+
+    appendTableLog(`${displayName}: Magia (${summary})${reasonTxt}`);
+});
+window.addEventListener('ts:playerXpSync', (ev) => {
+    const { name, xpTotal, delta } = ev.detail || {};
+    if (!name) return;
+
+    const totalFmt = Math.max(0, parseInt(xpTotal, 10) || 0).toLocaleString('pt-BR');
+    const diff = delta !== null && delta !== undefined ? parseInt(delta, 10) : null;
+    const line = (diff !== null && !Number.isNaN(diff) && diff !== 0)
+        ? `${name}: ${diff > 0 ? '+' : ''}${diff.toLocaleString('pt-BR')} XP (Total: ${totalFmt} XP)`
+        : `${name}: ${totalFmt} XP`;
+
+    appendTableLog(line);
+    showToast(`⭐ <strong>${escapeHtml(line)}</strong>`, 3200);
+});
+
+window.addEventListener('ts:externalRoll', (ev) => {
+    const { label, total } = ev.detail || {};
+    if (!label || total === undefined || total === null) return;
+    appendTableLog(`🎲 ${label}: ${total}`);
 });

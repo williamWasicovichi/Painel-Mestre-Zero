@@ -6,6 +6,7 @@ import {
     calculateSkillTotal,
     calcProfBonus,
     getTotalLevel,
+    formatClassesSummary,
     getSpellcastingProfile,
     ensureClassesState,
     ensureConditionsState,
@@ -31,6 +32,52 @@ function esc(str = '') {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+}
+
+function normKey(str = '') {
+    return String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim()
+        .toLowerCase();
+}
+
+const CLASS_ICONS = {
+    barbaro:     { file: 'Class_Barbarian_Badge_Icon.png', fallback: '🪓' },
+    barbarian:   { file: 'Class_Barbarian_Badge_Icon.png', fallback: '🪓' },
+    bardo:       { file: 'Class_Bard_Badge_Icon.png',      fallback: '🎻' },
+    bard:        { file: 'Class_Bard_Badge_Icon.png',      fallback: '🎻' },
+    bruxo:       { file: 'Class_Warlock_Badge_Icon.png',   fallback: '👁️' },
+    warlock:     { file: 'Class_Warlock_Badge_Icon.png',   fallback: '👁️' },
+    clerigo:     { file: 'Class_Cleric_Badge_Icon.png',    fallback: '✝️' },
+    cleric:      { file: 'Class_Cleric_Badge_Icon.png',    fallback: '✝️' },
+    druida:      { file: 'Class_Druid_Badge_Icon.png',     fallback: '🌿' },
+    druid:       { file: 'Class_Druid_Badge_Icon.png',     fallback: '🌿' },
+    feiticeiro:  { file: 'Class_Sorcerer_Badge_Icon.png',  fallback: '🔥' },
+    sorcerer:    { file: 'Class_Sorcerer_Badge_Icon.png',  fallback: '🔥' },
+    guerreiro:   { file: 'Class_Fighter_Badge_Icon.png',   fallback: '⚔️' },
+    fighter:     { file: 'Class_Fighter_Badge_Icon.png',   fallback: '⚔️' },
+    ladino:      { file: 'Class_Rogue_Badge_Icon.png',     fallback: '🗡️' },
+    rogue:       { file: 'Class_Rogue_Badge_Icon.png',     fallback: '🗡️' },
+    mago:        { file: 'Class_Wizard_Badge_Icon.png',    fallback: '📖' },
+    wizard:      { file: 'Class_Wizard_Badge_Icon.png',    fallback: '📖' },
+    monge:       { file: 'Class_Monk_Badge_Icon.png',      fallback: '👊' },
+    monk:        { file: 'Class_Monk_Badge_Icon.png',      fallback: '👊' },
+    paladino:    { file: 'Class_Paladin_Badge_Icon.png',   fallback: '🛡️' },
+    paladin:     { file: 'Class_Paladin_Badge_Icon.png',   fallback: '🛡️' },
+    patrulheiro: { file: 'Class_Ranger_Badge_Icon.png',    fallback: '🏹' },
+    ranger:      { file: 'Class_Ranger_Badge_Icon.png',    fallback: '🏹' },
+    artifice:    { file: 'Class_Artificer_Icon.png',       fallback: '⚙️' },
+    artificer:   { file: 'Class_Artificer_Icon.png',       fallback: '⚙️' }
+};
+
+function getAvatarHtml(charClass = '') {
+    const key = normKey(charClass);
+    const entry = CLASS_ICONS[key]
+        || Object.entries(CLASS_ICONS).find(([k]) => key.includes(k))?.[1]
+        || null;
+    if (!entry) return '⚔️';
+    return `<img class="class-avatar-img" src="assets/classes/${entry.file}" alt="${esc(charClass)}" onerror="this.replaceWith(document.createTextNode('${entry.fallback}'))">`;
 }
 
 function calcMod(score) {
@@ -63,6 +110,193 @@ function rollInitiativeFor(entry) {
         isInitiative: true,
         initKey: entry.id
     });
+}
+
+function getNextHordeStartNumber(entries, baseName, qtyToAdd) {
+    const baseKey = normKey(baseName);
+    let maxNum = 0;
+    let hasPlain = false;
+
+    (entries || []).forEach(e => {
+        const key = normKey(e.name || '');
+        if (key === baseKey) {
+            hasPlain = true;
+            return;
+        }
+        if (key.startsWith(`${baseKey} `)) {
+            const suffix = key.slice(baseKey.length).trim();
+            if (/^\d+$/.test(suffix)) {
+                maxNum = Math.max(maxNum, parseInt(suffix, 10));
+            }
+        }
+    });
+
+    if (maxNum === 0 && !hasPlain) {
+        return qtyToAdd === 1 ? 0 : 1; // 0 = entra sem número se for apenas 1 cópia única
+    }
+    return Math.max(maxNum, hasPlain ? 1 : 0) + 1;
+}
+
+function addHordeToInitiative(selections) {
+    const state = getDmState();
+    const init = state.initiative;
+    let totalAdded = 0;
+    const summaryParts = [];
+
+    selections.forEach(({ mon, qty }) => {
+        const count = Math.max(0, Math.min(30, parseInt(qty, 10) || 0));
+        if (!mon || count <= 0) return;
+
+        const baseName = String(mon.customName || mon.name || 'Monstro').trim();
+        const startNum = getNextHordeStartNumber(init.entries, baseName, count);
+        const hpMax = Math.max(1, parseInt(mon.hpMax, 10) || 1);
+        const dexMod = calcMod(mon.scores?.dex);
+
+        for (let i = 0; i < count; i++) {
+            const label = startNum === 0 ? baseName : `${baseName} ${startNum + i}`;
+            const cloned = structuredClone(mon);
+            cloned.instanceId = null;
+            cloned.customName = label;
+            cloned.hpCurrent = hpMax;
+            cloned.hpMax = hpMax;
+            cloned.conditions = [];
+
+            init.entries.push({
+                id: `init_horde_${Date.now()}_${Math.random().toString(36).slice(2, 6)}_${i}`,
+                kind: 'monster',
+                refId: null,
+                name: label,
+                init: null,
+                dexMod,
+                ac: mon.ac,
+                hpCurrent: hpMax,
+                hpMax,
+                conditions: [],
+                monsterData: cloned
+            });
+            totalAdded++;
+        }
+        summaryParts.push(`${count}× ${baseName}`);
+    });
+
+    if (totalAdded > 0) {
+        saveDmState();
+        renderInitiativeTab();
+        showToast(
+            `⚔️ Horda adicionada: <strong>${esc(summaryParts.join(', '))}</strong>. Digite a iniciativa ou clique em <strong>🎲 ROLAR MONSTROS</strong>.`,
+            3400
+        );
+    }
+}
+
+function openHordeModal(state) {
+    const mons = (state.monsterTabs || []).filter(Boolean);
+    if (mons.length === 0) {
+        showToast('Abra pelo menos um monstro na aba <strong>Monstros</strong> primeiro para adicionar uma horda.', 3200);
+        return;
+    }
+
+    document.getElementById('dm-horde-modal-backdrop')?.remove();
+
+    const defaultQty = mons.length === 1 ? 2 : 0;
+    const quantities = mons.map(() => defaultQty);
+
+    const backdrop = document.createElement('div');
+    backdrop.id = 'dm-horde-modal-backdrop';
+    backdrop.className = 'dm-hb-modal-backdrop';
+    backdrop.innerHTML = `
+        <div class="dm-hb-modal" role="dialog" aria-modal="true" aria-label="Adicionar Horda">
+            <div class="dm-hb-modal-head">
+                <h3>⚔️ ADICIONAR HORDA AO COMBATE</h3>
+                <button type="button" class="btn-close-x" data-horde-close="1" title="Fechar">×</button>
+            </div>
+            <div class="dm-hb-modal-body">
+                <p class="wiz-hint" style="margin:0;">
+                    Escolha quantas cópias independentes de cada monstro aberto na aba <strong>Monstros</strong> entram na fila (sem iniciativa, para rolar IRL ou em <strong>🎲 ROLAR MONSTROS</strong>).
+                </p>
+                <div class="dm-enc-items" id="dm-horde-list">
+                    ${mons.map((mon, i) => {
+                        const name = mon.customName || mon.name || `Monstro ${i + 1}`;
+                        return `
+                            <div class="dm-enc-item-row">
+                                <div style="min-width:0;">
+                                    <div style="font-weight:700;font-size:12.5px;">${esc(name)}</div>
+                                    <div class="label-xs">CA ${esc(mon.ac ?? '?')} • PV ${esc(mon.hpMax ?? '?')}${mon.cr !== undefined ? ` • ND ${esc(mon.cr)}` : ''}</div>
+                                </div>
+                                <div class="dm-enc-qty-ctrl">
+                                    <button type="button" class="res-step-btn" data-horde-step="${i}:-1">−</button>
+                                    <input type="number" class="dm-campaign-input dm-mini-num" min="0" max="30" value="${defaultQty}" data-horde-inp="${i}" style="width:50px;">
+                                    <button type="button" class="res-step-btn" data-horde-step="${i}:1">+</button>
+                                </div>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            </div>
+            <div class="dm-hb-modal-foot">
+                <button type="button" class="btn-outline" data-horde-close="1">CANCELAR</button>
+                <button type="button" class="btn-small" id="btn-horde-confirm">ADICIONAR</button>
+            </div>
+        </div>
+    `;
+
+    const closeModal = () => {
+        document.removeEventListener('keydown', onKeyDown);
+        backdrop.remove();
+    };
+    const onKeyDown = (ev) => {
+        if (ev.key === 'Escape') closeModal();
+    };
+
+    const updateConfirmBtn = () => {
+        const total = quantities.reduce((acc, q) => acc + (parseInt(q, 10) || 0), 0);
+        const btn = backdrop.querySelector('#btn-horde-confirm');
+        if (!btn) return;
+        btn.disabled = total <= 0;
+        btn.textContent = total > 0
+            ? `ADICIONAR ${total} ${total === 1 ? 'MONSTRO' : 'MONSTROS'}`
+            : 'SELECIONE A QUANTIDADE';
+    };
+
+    backdrop.addEventListener('click', (ev) => {
+        if (ev.target === backdrop) closeModal();
+    });
+    backdrop.querySelectorAll('[data-horde-close]').forEach(btn => btn.addEventListener('click', closeModal));
+
+    backdrop.querySelectorAll('[data-horde-step]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const [idxStr, deltaStr] = btn.dataset.hordeStep.split(':');
+            const idx = parseInt(idxStr, 10);
+            const delta = parseInt(deltaStr, 10);
+            quantities[idx] = Math.max(0, Math.min(30, (quantities[idx] || 0) + delta));
+            const inp = backdrop.querySelector(`[data-horde-inp="${idx}"]`);
+            if (inp) inp.value = String(quantities[idx]);
+            updateConfirmBtn();
+        });
+    });
+
+    backdrop.querySelectorAll('[data-horde-inp]').forEach(inp => {
+        inp.addEventListener('input', () => {
+            const idx = parseInt(inp.dataset.hordeInp, 10);
+            const val = Math.max(0, Math.min(30, parseInt(inp.value, 10) || 0));
+            quantities[idx] = val;
+            updateConfirmBtn();
+        });
+        inp.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') backdrop.querySelector('#btn-horde-confirm')?.click();
+        });
+    });
+
+    backdrop.querySelector('#btn-horde-confirm').addEventListener('click', () => {
+        const selections = mons.map((mon, i) => ({ mon, qty: quantities[i] || 0 })).filter(x => x.qty > 0);
+        if (selections.length === 0) return;
+        closeModal();
+        addHordeToInitiative(selections);
+    });
+
+    document.addEventListener('keydown', onKeyDown);
+    document.body.appendChild(backdrop);
+    updateConfirmBtn();
 }
 
 function syncEntryStatsFromSource(entry, state) {
@@ -152,6 +386,7 @@ function applyHpDelta(entry, delta, isHeal, state, isTemp = false) {
             entry.hpCurrent = isHeal
                 ? Math.min(entry.hpMax || 999, (entry.hpCurrent || 0) + val)
                 : Math.max(0, (entry.hpCurrent || 0) - val);
+            if (entry.monsterData) entry.monsterData.hpCurrent = entry.hpCurrent;
         }
     } else if (!isTemp) {
         entry.hpCurrent = isHeal
@@ -167,6 +402,40 @@ function applyHpDelta(entry, delta, isHeal, state, isTemp = false) {
 // ==========================================
 // RENDERIZAÇÃO DO CORPO EXPANDIDO (PC / MON)
 // ==========================================
+
+function buildCombatHpBlockHtml({ ac, acTitle = '', curHp, maxHp, tempHp = 0, idx, showTemp = false }) {
+    const hpPct = maxHp > 0 ? Math.min(100, Math.round((curHp / maxHp) * 100)) : 0;
+    const hpTone = hpPct <= 25 ? 'is-low' : (hpPct <= 55 ? 'is-mid' : '');
+    const tempHtml = tempHp > 0
+        ? `<span class="dm-hp-temp-tag clickable" data-iclear-temp="${idx}" title="Clique para zerar PV Temporário">+${tempHp} TEMP ×</span>`
+        : '';
+
+    return `
+        <div class="dm-pc-combat">
+            <div class="dm-ac-badge" ${acTitle ? `title="${esc(acTitle)}"` : ''}>
+                <span class="label-xs">CA</span>
+                <strong>${esc(ac)}</strong>
+            </div>
+            <div class="dm-hp-panel">
+                <div class="dm-hp-head">
+                    <span>PV: <strong>${curHp} / ${maxHp}</strong></span>
+                    ${tempHtml}
+                </div>
+                <div class="dm-hp-bar-track">
+                    <div class="dm-hp-bar-fill ${hpTone}" style="width:${hpPct}%"></div>
+                </div>
+                <div class="dm-hp-controls">
+                    <button type="button" class="btn-damage" data-ihp-dmg="${idx}">DANO</button>
+                    <input type="number" class="dm-hp-delta" data-ihp-input="${idx}" min="1" placeholder="0">
+                    <button type="button" class="btn-heal" data-ihp-heal="${idx}">CURAR</button>
+                    ${showTemp
+                        ? `<button type="button" class="btn-temp-hp" data-ihp-temp="${idx}" title="Adicionar PV Temporário (5e: mantém o maior valor)">+TEMP</button>`
+                        : ''}
+                </div>
+            </div>
+        </div>
+    `;
+}
 
 function buildExpandedPcBodyHtml(pc, idx) {
     ensureClassesState(pc);
@@ -195,20 +464,29 @@ function buildExpandedPcBodyHtml(pc, idx) {
     }).join('');
 
     const slotPills = [];
+    let hasSpentSlots = false;
     for (let lvl = 1; lvl <= 9; lvl++) {
         const s = sc.slots[lvl];
         if (s && s.max > 0) {
             const rem = Math.max(0, s.max - s.used);
-            slotPills.push(`<span class="dm-slot-pill ${rem === 0 ? 'is-empty' : ''}" data-islot="${idx}:${lvl}" title="Clique esquerdo: gastar | Clique direito: recuperar">${lvl}º: ${rem}/${s.max}</span>`);
+            if (s.used > 0) hasSpentSlots = true;
+            const stateCls = rem === 0 ? 'is-empty' : (s.used > 0 ? 'is-spent' : '');
+            slotPills.push(`<span class="dm-slot-pill ${stateCls}" data-islot="${idx}:${lvl}" title="Clique esquerdo: gastar | Clique direito: recuperar">${lvl}º: ${rem}/${s.max}</span>`);
         }
     }
     if (profile.casterType === 'multiclass' && profile.pactSlots?.count > 0) {
-        const pRem = Math.max(0, profile.pactSlots.count - (sc.pactUsed || 0));
-        slotPills.push(`<span class="dm-slot-pill is-pact ${pRem === 0 ? 'is-empty' : ''}" data-ipact="${idx}" title="Clique esquerdo: gastar | Clique direito: recuperar">Pacto ${profile.pactSlots.level}º: ${pRem}/${profile.pactSlots.count}</span>`);
+        const pUsed = sc.pactUsed || 0;
+        const pRem = Math.max(0, profile.pactSlots.count - pUsed);
+        if (pUsed > 0) hasSpentSlots = true;
+        const stateCls = pRem === 0 ? 'is-empty' : (pUsed > 0 ? 'is-spent' : '');
+        slotPills.push(`<span class="dm-slot-pill is-pact ${stateCls}" data-ipact="${idx}" title="Clique esquerdo: gastar | Clique direito: recuperar">Pacto ${profile.pactSlots.level}º: ${pRem}/${profile.pactSlots.count}</span>`);
+    }
+    if (hasSpentSlots) {
+        slotPills.push(`<button type="button" class="dm-slot-reset-btn" data-irecover-slots="${idx}" title="Recuperar todos os espaços de magia de ${esc(pc.name)}">↺ Recuperar</button>`);
     }
 
     return `
-        <div class="dm-init-expanded-body">
+        <div class="dm-init-expanded-body" style="border-top:none; padding-top:2px; margin-top:0;">
             <div class="dm-pc-senses">
                 <div class="dm-sense-chip" title="Percepção Passiva"><span>PER</span><strong>${passives.per}</strong></div>
                 <div class="dm-sense-chip" title="Investigação Passiva"><span>INV</span><strong>${passives.inv}</strong></div>
@@ -238,7 +516,7 @@ function buildExpandedPcBodyHtml(pc, idx) {
 }
 
 function buildExpandedMonsterBodyHtml(mon, entry, idx) {
-    const displayName = mon.customName || mon.name || entry.name;
+    const displayName = entry.name || mon.customName || mon.name;
     const dexMod = calcMod(mon.scores?.dex ?? entry.dexMod ?? 0);
     const statKeys = [
         { k: 'str', l: 'FOR' }, { k: 'dex', l: 'DES' }, { k: 'con', l: 'CON' },
@@ -255,7 +533,7 @@ function buildExpandedMonsterBodyHtml(mon, entry, idx) {
         `;
     };
 
-    const condsList = mon.conditions || entry.conditions || [];
+    const condsList = Array.isArray(entry.conditions) ? entry.conditions : (mon.conditions || []);
     const activeCondsHtml = condsList.map(cId => {
         const def = CONDITIONS_5E.find(x => x.id === cId);
         if (!def) return '';
@@ -272,7 +550,7 @@ function buildExpandedMonsterBodyHtml(mon, entry, idx) {
             ` : ''}
 
             <div class="dm-monster-quick-bar">
-                <button type="button" class="dm-dice-chip is-atk" data-iroll-formula="1d20${fmtMod(dexMod)}" data-iroll-label="${esc(displayName)} • Iniciativa">⚡ Iniciativa ${fmtMod(dexMod)}</button>
+                <button type="button" class="dm-dice-chip is-atk" data-init-roll="${idx}" title="Rolar iniciativa somente no Painel">⚡ Iniciativa ${fmtMod(dexMod)}</button>
                 ${mon.speed ? `<span class="label-xs">Desl.: <strong>${esc(mon.speed)}</strong></span>` : ''}
             </div>
 
@@ -358,8 +636,7 @@ export function addMonsterInstanceToInitiative(mon) {
     if (hasInit(entry)) {
         showToast(`⚔️ <strong>${esc(name)}</strong> já está no Combate (iniciativa ${entry.init}).`, 2600);
     } else {
-        rollInitiativeFor(entry);
-        showToast(`⚔️ <strong>${esc(name)}</strong> entrou no Combate — rolando iniciativa...`, 2600);
+        showToast(`⚔️ <strong>${esc(name)}</strong> entrou no Combate. Digite a iniciativa ou clique em <strong>🎲 ROLAR MONSTROS</strong>.`, 2800);
     }
 }
 
@@ -417,16 +694,14 @@ export function initInitiativeModule({ onSync } = {}) {
             let entry = key ? init.entries.find(e => e.id === key) : null;
 
             if (!entry && isExternal) {
-                const norm = (s = '') => String(s)
-                    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
-                const targetName = norm(name);
+                const targetName = normKey(name);
 
                 if (targetName && targetName !== 'jogador') {
-                    entry = init.entries.find(e => norm(e.name) === targetName);
+                    entry = init.entries.find(e => normKey(e.name) === targetName);
                 }
 
                 if (!entry && targetName && targetName !== 'jogador') {
-                    const pc = (state.party || []).find(p => norm(p.name) === targetName);
+                    const pc = (state.party || []).find(p => normKey(p.name) === targetName);
                     if (pc) {
                         entry = {
                             id: `init_pc_${pc.id}`,
@@ -513,7 +788,8 @@ export function renderInitiativeTab() {
         <div class="dm-init-toolbar">
             <button type="button" class="btn-small" id="btn-init-pull-party">+ GRUPO</button>
             <button type="button" class="btn-small" id="btn-init-pull-mons">+ MONSTROS</button>
-            <button type="button" class="btn-outline" id="btn-init-roll-mons" title="Rolar a iniciativa dos monstros que ainda não têm valor">🎲 ROLAR MONSTROS</button>
+            <button type="button" class="btn-small" id="btn-init-horde" title="Escolher quantas cópias de cada monstro aberto adicionar à fila">+ HORDA</button>
+            <button type="button" class="btn-outline" id="btn-init-roll-mons" title="Rolar (somente no Painel) a iniciativa dos monstros que ainda não têm valor">🎲 ROLAR MONSTROS</button>
             <button type="button" class="btn-outline" id="btn-init-add-manual">+ MANUAL</button>
             <button type="button" class="btn-outline" id="btn-init-sort" title="Ordenar e voltar o turno para o primeiro">↕ ORDENAR</button>
             <button type="button" class="btn-del" id="btn-init-clear" title="Limpar combate">🗑</button>
@@ -534,28 +810,24 @@ export function renderInitiativeTab() {
 
         <div class="dm-init-list">
             ${init.entries.length === 0
-                ? '<p class="empty-msg">Nenhum combatente na fila.<br>Use <strong>+ GRUPO</strong> e <strong>+ MONSTROS</strong> acima para montar o combate.</p>'
+                ? '<p class="empty-msg">Nenhum combatente na fila.<br>Use <strong>+ GRUPO</strong>, <strong>+ MONSTROS</strong> ou <strong>+ HORDA</strong> acima para montar o combate.</p>'
                 : init.entries.map((e, idx) => {
                     const isTurn = idx === init.turnIndex;
                     const isExpanded = manualExpandOverrides.has(e.id)
                         ? manualExpandOverrides.get(e.id)
                         : isTurn;
 
-                    const dead = (e.hpCurrent || 0) <= 0;
+                    const curHp = Math.max(0, parseInt(e.hpCurrent, 10) || 0);
+                    const maxHp = Math.max(0, parseInt(e.hpMax, 10) || 0);
+                    const hpPct = maxHp > 0 ? Math.min(100, Math.round((curHp / maxHp) * 100)) : 0;
+                    const hpTone = hpPct <= 25 ? 'is-low' : (hpPct <= 55 ? 'is-mid' : '');
+                    const dead = curHp <= 0;
                     const badge = e.kind === 'pc' ? 'PC' : (e.kind === 'monster' ? 'MON' : 'NPC');
                     const emptyStyle = hasInit(e) ? '' : 'border-color:#ef4444;';
                     const tempHp = Math.max(0, parseInt(e.hpTemp, 10) || 0);
                     const tempHtml = tempHp > 0
                         ? ` <span class="dm-hp-temp-tag clickable" data-iclear-temp="${idx}" title="Clique para zerar PV Temporário">+${tempHp} TEMP ×</span>`
                         : '';
-
-                    // No modo minimizado mostra as pílulas de condição no cabeçalho
-                    const condsHtml = !isExpanded ? (e.conditions || []).map(cId => {
-                        const def = CONDITIONS_5E.find(x => x.id === cId);
-                        if (!def) return '';
-                        const tone = def.tone === 'danger' ? 'is-danger' : (def.tone === 'buff' ? 'is-buff' : '');
-                        return `<span class="cond-pill-tag ${tone}">${esc(def.name)}</span>`;
-                    }).filter(Boolean).join('') : '';
 
                     const pc = (e.kind === 'pc' && e.refId)
                         ? (state.party || []).find(p => p.id === e.refId)
@@ -564,14 +836,68 @@ export function renderInitiativeTab() {
                         ? (findMonsterInstance(state, e.refId) || e.monsterData || null)
                         : null;
 
-                    let expandedBodyHtml = '';
+                    const initInputHtml = `
+                        <input type="text" inputmode="numeric" class="dm-init-val" data-init-idx="${idx}"
+                            value="${hasInit(e) ? esc(e.init) : ''}" placeholder="—" style="${emptyStyle}"
+                            title="Iniciativa: digite o valor e aperte Enter">
+                    `;
+
+                    // Versão EXPANDIDA de PC: idêntica ao card do Grupo + campo de iniciativa
+                    if (isExpanded && pc) {
+                        ensureClassesState(pc);
+                        const acInfo = calculateAC(pc);
+                        const combatHpBlock = buildCombatHpBlockHtml({
+                            ac: acInfo.total,
+                            acTitle: acInfo.breakdown,
+                            curHp,
+                            maxHp: getEffectiveMaxHp(pc),
+                            tempHp,
+                            idx,
+                            showTemp: true
+                        });
+                        const pcBodyHtml = buildExpandedPcBodyHtml(pc, idx);
+
+                        return `
+                            <div class="ddb-box dm-init-row dm-pc-card ${isTurn ? 'is-active-turn' : ''} is-expanded ${dead ? 'is-down' : ''}">
+                                <div class="dm-init-top">
+                                    ${initInputHtml}
+                                    <div class="dm-pc-avatar">${getAvatarHtml(pc.charClass)}</div>
+                                    <div class="dm-pc-identity">
+                                        <div class="dm-init-name-line">
+                                            ${isTurn ? '<span class="dm-turn-arrow">▶</span>' : ''}
+                                            <span class="dm-init-badge is-pc">PC</span>
+                                            <span class="dm-pc-name">${esc(pc.name)}</span>
+                                            ${isTurn ? '<span class="dm-turn-pill">TURNO ATUAL</span>' : ''}
+                                        </div>
+                                        <div class="dm-pc-sub">${esc(pc.race || '')}${pc.race ? ' • ' : ''}${esc(formatClassesSummary(pc))}</div>
+                                    </div>
+                                    <div class="dm-pc-top-btns">
+                                        <button type="button" class="dm-insp-btn ${pc.inspiration ? 'active' : ''}" data-iinsp="${idx}" title="Alternar Inspiração Heroica">${pc.inspiration ? '✦' : '○'}</button>
+                                        <button type="button" class="btn-outline dm-init-expand-btn" data-init-expand="${idx}" title="Recolher detalhes">▲</button>
+                                        <button type="button" class="btn-del" data-init-del="${idx}" title="Remover">×</button>
+                                    </div>
+                                </div>
+                                ${combatHpBlock}
+                                ${pcBodyHtml}
+                            </div>
+                        `;
+                    }
+
+                    // Versão EXPANDIDA de Monstro / NPC / Manual (também com caixa de CA + barra de PV)
                     if (isExpanded) {
-                        if (pc) {
-                            expandedBodyHtml = buildExpandedPcBodyHtml(pc, idx);
-                        } else if (mon) {
+                        const combatHpBlock = buildCombatHpBlockHtml({
+                            ac: e.ac,
+                            curHp,
+                            maxHp,
+                            tempHp,
+                            idx,
+                            showTemp: e.kind === 'pc'
+                        });
+
+                        let expandedBodyHtml = '';
+                        if (mon) {
                             expandedBodyHtml = buildExpandedMonsterBodyHtml(mon, e, idx);
                         } else {
-                            // Combatente manual ou avulso
                             const condsList = e.conditions || [];
                             const manualCondsHtml = condsList.map(cId => {
                                 const def = CONDITIONS_5E.find(x => x.id === cId);
@@ -591,14 +917,43 @@ export function renderInitiativeTab() {
                                 </div>
                             `;
                         }
+
+                        return `
+                            <div class="ddb-box dm-init-row ${isTurn ? 'is-active-turn' : ''} is-expanded ${dead ? 'is-down' : ''}">
+                                <div class="dm-init-top">
+                                    ${initInputHtml}
+                                    <div class="dm-init-info">
+                                        <div class="dm-init-name-line">
+                                            ${isTurn ? '<span class="dm-turn-arrow">▶</span>' : ''}
+                                            <span class="dm-init-badge is-${e.kind}">${badge}</span>
+                                            <strong>${esc(e.name)}</strong>
+                                            ${isTurn ? '<span class="dm-turn-pill">TURNO ATUAL</span>' : ''}
+                                        </div>
+                                    </div>
+                                    <button type="button" class="btn-outline dm-init-expand-btn" data-init-expand="${idx}" title="Recolher detalhes">▲</button>
+                                    ${e.kind !== 'pc'
+                                        ? `<button type="button" class="btn-small" data-init-roll="${idx}" title="Rolar iniciativa no Painel (1d20 ${fmtMod(e.dexMod || 0)})">🎲</button>`
+                                        : ''}
+                                    <button type="button" class="btn-del" data-init-del="${idx}" title="Remover">×</button>
+                                </div>
+                                ${combatHpBlock}
+                                ${expandedBodyHtml}
+                            </div>
+                        `;
                     }
 
+                    // Versão RECOLHIDA (com barra de vida compacta)
+                    const condsHtml = (e.conditions || []).map(cId => {
+                        const def = CONDITIONS_5E.find(x => x.id === cId);
+                        if (!def) return '';
+                        const tone = def.tone === 'danger' ? 'is-danger' : (def.tone === 'buff' ? 'is-buff' : '');
+                        return `<span class="cond-pill-tag ${tone}">${esc(def.name)}</span>`;
+                    }).filter(Boolean).join('');
+
                     return `
-                        <div class="ddb-box dm-init-row ${isTurn ? 'is-active-turn' : ''} ${isExpanded ? 'is-expanded' : ''} ${dead ? 'is-down' : ''}">
+                        <div class="ddb-box dm-init-row ${isTurn ? 'is-active-turn' : ''} ${dead ? 'is-down' : ''}">
                             <div class="dm-init-top">
-                                <input type="text" inputmode="numeric" class="dm-init-val" data-init-idx="${idx}"
-                                    value="${hasInit(e) ? esc(e.init) : ''}" placeholder="—" style="${emptyStyle}"
-                                    title="Iniciativa: digite o valor e aperte Enter">
+                                ${initInputHtml}
                                 <div class="dm-init-info">
                                     <div class="dm-init-name-line">
                                         ${isTurn ? '<span class="dm-turn-arrow">▶</span>' : ''}
@@ -606,13 +961,16 @@ export function renderInitiativeTab() {
                                         <strong>${esc(e.name)}</strong>
                                         ${isTurn ? '<span class="dm-turn-pill">TURNO ATUAL</span>' : ''}
                                     </div>
-                                    <div class="label-xs">CA ${e.ac} • PV <strong>${e.hpCurrent}/${e.hpMax}</strong>${tempHtml}</div>
+                                    <div class="label-xs">CA ${e.ac} • PV <strong>${curHp}/${maxHp}</strong>${tempHtml}</div>
+                                    <div class="dm-hp-bar-track" style="margin-top:4px;">
+                                        <div class="dm-hp-bar-fill ${hpTone}" style="width:${hpPct}%"></div>
+                                    </div>
                                     ${condsHtml ? `<div class="dm-pc-status-row" style="margin-top:4px;">${condsHtml}</div>` : ''}
                                 </div>
                                 <button type="button" class="btn-outline dm-init-expand-btn" data-init-expand="${idx}"
-                                    title="${isExpanded ? 'Recolher detalhes' : 'Expandir detalhes completos'}">${isExpanded ? '▲' : '▼'}</button>
+                                    title="Expandir detalhes completos">▼</button>
                                 ${e.kind !== 'pc'
-                                    ? `<button type="button" class="btn-small" data-init-roll="${idx}" title="Rolar iniciativa (1d20 ${fmtMod(e.dexMod || 0)})">🎲</button>`
+                                    ? `<button type="button" class="btn-small" data-init-roll="${idx}" title="Rolar iniciativa no Painel (1d20 ${fmtMod(e.dexMod || 0)})">🎲</button>`
                                     : ''}
                                 <button type="button" class="btn-del" data-init-del="${idx}" title="Remover">×</button>
                             </div>
@@ -625,8 +983,6 @@ export function renderInitiativeTab() {
                                     ? `<button type="button" class="btn-temp-hp" data-ihp-temp="${idx}" title="Adicionar PV Temporário (5e: mantém o maior valor)">+TEMP</button>`
                                     : ''}
                             </div>
-
-                            ${expandedBodyHtml}
                         </div>
                     `;
                 }).join('')
@@ -651,6 +1007,20 @@ export function renderInitiativeTab() {
             const cur = manualExpandOverrides.has(entry.id) ? manualExpandOverrides.get(entry.id) : isTurn;
             manualExpandOverrides.set(entry.id, !cur);
             renderInitiativeTab();
+        });
+    });
+
+    // Alternar Inspiração Heroica do PC
+    container.querySelectorAll('[data-iinsp]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const idx = parseInt(btn.dataset.iinsp, 10);
+            const entry = init.entries[idx];
+            const pc = entry?.refId ? (state.party || []).find(p => p.id === entry.refId) : null;
+            if (!pc) return;
+            pc.inspiration = !pc.inspiration;
+            saveDmState();
+            renderInitiativeTab();
+            if (onSyncOtherTabs) onSyncOtherTabs();
         });
     });
 
@@ -679,7 +1049,7 @@ export function renderInitiativeTab() {
         }
     });
 
-    // Puxar monstros das abas
+    // Puxar monstros das abas (1 de cada)
     container.querySelector('#btn-init-pull-mons').addEventListener('click', () => {
         let added = 0;
         (state.monsterTabs || []).forEach((mon) => {
@@ -701,19 +1071,39 @@ export function renderInitiativeTab() {
         if (added > 0) {
             saveDmState();
             renderInitiativeTab();
-            showToast(`🐉 <strong>${added}</strong> monstro(s) adicionado(s). Digite ou role a iniciativa.`, 2800);
+            showToast(`🐉 <strong>${added}</strong> monstro(s) adicionado(s). Digite ou clique em <strong>🎲 ROLAR MONSTROS</strong>.`, 2800);
         }
     });
 
-    // Rolar só os inimigos que ainda não têm iniciativa
+    // Abrir popup de Horda
+    container.querySelector('#btn-init-horde').addEventListener('click', () => {
+        openHordeModal(state);
+    });
+
+    // Rolar (localmente no Painel) só os inimigos que ainda NÃO têm iniciativa
     container.querySelector('#btn-init-roll-mons').addEventListener('click', () => {
         const targets = init.entries.filter(e => e.kind !== 'pc' && !hasInit(e));
         if (targets.length === 0) {
-            showToast('Todos os inimigos já têm iniciativa. Use o 🎲 da linha para rolar de novo.', 3000);
+            showToast('Todos os inimigos já têm iniciativa. Use o 🎲 da linha para rolar novamente.', 3000);
             return;
         }
-        targets.forEach(rollInitiativeFor);
-        showToast(`🎲 Rolando a iniciativa de <strong>${targets.length}</strong> inimigo(s)...`, 2400);
+
+        const results = [];
+        targets.forEach(entry => {
+            const die = Math.floor(Math.random() * 20) + 1;
+            const mod = parseInt(entry.dexMod, 10) || 0;
+            entry.init = die + mod;
+            results.push(`${esc(entry.name)} (<strong>${entry.init}</strong>)`);
+        });
+
+        sortEntries(init);
+        saveDmState();
+        renderInitiativeTab();
+
+        const preview = results.length > 6
+            ? `${results.slice(0, 6).join(', ')} e +${results.length - 6} outro(s)`
+            : results.join(', ');
+        showToast(`🔒 <strong>Iniciativa (Painel):</strong> ${preview}`, 4000);
     });
 
     // Adicionar combatente manual
@@ -772,27 +1162,28 @@ export function renderInitiativeTab() {
 
     container.querySelector('#btn-init-prev').addEventListener('click', () => {
         try {
-        if (init.entries.length === 0) return;
-        const isAtStart = (init.round || 1) <= 1 && (init.turnIndex || 0) <= 0;
-        if (isAtStart) return;
+            if (init.entries.length === 0) return;
+            const atStart = (init.round || 1) <= 1 && (init.turnIndex || 0) <= 0;
+            if (atStart) return;
 
-        const prevEntry = init.entries[init.turnIndex];
-        if (prevEntry) manualExpandOverrides.delete(prevEntry.id);
+            const prevEntry = init.entries[init.turnIndex];
+            if (prevEntry) manualExpandOverrides.delete(prevEntry.id);
 
-        init.turnIndex--;
-        if (init.turnIndex < 0) {
-            init.turnIndex = init.entries.length - 1;
-            init.round = Math.max(1, init.round - 1);
-        }
-        const nextEntry = init.entries[init.turnIndex];
-        if (nextEntry) manualExpandOverrides.delete(nextEntry.id);
+            init.turnIndex--;
+            if (init.turnIndex < 0) {
+                init.turnIndex = init.entries.length - 1;
+                init.round = Math.max(1, init.round - 1);
+            }
+            const nextEntry = init.entries[init.turnIndex];
+            if (nextEntry) manualExpandOverrides.delete(nextEntry.id);
 
-        saveDmState();
-        renderInitiativeTab();
+            saveDmState();
+            renderInitiativeTab();
         } catch (err) {
-        console.error('[INIT PREV ERROR]', err);
+            console.error('[INIT PREV ERROR]', err);
         }
     });
+
     // Campo de iniciativa
     container.querySelectorAll('[data-init-idx]').forEach(inp => {
         inp.addEventListener('focus', () => inp.select());
@@ -812,7 +1203,7 @@ export function renderInitiativeTab() {
         });
     });
 
-    // Botão 🎲 da linha
+    // Botão 🎲 da linha (rola localmente no Painel)
     container.querySelectorAll('[data-init-roll]').forEach(btn => {
         btn.addEventListener('click', () => {
             const idx = parseInt(btn.dataset.initRoll, 10);
@@ -871,7 +1262,7 @@ export function renderInitiativeTab() {
         });
     });
 
-    // Adicionar condição (PC, Monstro ou Manual)
+    // Adicionar condição (PC, Monstro, Horda ou Manual)
     container.querySelectorAll('[data-iadd-cond]').forEach(sel => {
         sel.addEventListener('change', (e) => {
             const condId = e.target.value;
@@ -895,6 +1286,7 @@ export function renderInitiativeTab() {
             }
             if (!Array.isArray(entry.conditions)) entry.conditions = [];
             if (!entry.conditions.includes(condId)) entry.conditions.push(condId);
+            if (entry.monsterData) entry.monsterData.conditions = [...entry.conditions];
 
             saveDmState();
             renderInitiativeTab();
@@ -918,6 +1310,7 @@ export function renderInitiativeTab() {
                 if (mon) mon.conditions = (mon.conditions || []).filter(id => id !== condId);
             }
             entry.conditions = (entry.conditions || []).filter(id => id !== condId);
+            if (entry.monsterData) entry.monsterData.conditions = [...entry.conditions];
 
             saveDmState();
             renderInitiativeTab();
@@ -947,9 +1340,12 @@ export function renderInitiativeTab() {
         const lvl = parseInt(lvlStr, 10);
         pill.addEventListener('click', () => {
             const pc = (state.party || []).find(p => p.id === init.entries[idx]?.refId);
-            const s = pc?.spellcasting?.slots?.[lvl];
+            if (!pc) return;
+            const { sc, profile } = ensurePcSpellSlotsLocal(pc);
+            const s = sc.slots?.[lvl];
             if (s && s.used < s.max) {
                 s.used++;
+                if (profile.casterType === 'pact' && profile.pactSlots?.level === lvl) sc.pactUsed = s.used;
                 saveDmState();
                 renderInitiativeTab();
                 if (onSyncOtherTabs) onSyncOtherTabs();
@@ -958,9 +1354,12 @@ export function renderInitiativeTab() {
         pill.addEventListener('contextmenu', (e) => {
             e.preventDefault();
             const pc = (state.party || []).find(p => p.id === init.entries[idx]?.refId);
-            const s = pc?.spellcasting?.slots?.[lvl];
+            if (!pc) return;
+            const { sc, profile } = ensurePcSpellSlotsLocal(pc);
+            const s = sc.slots?.[lvl];
             if (s && s.used > 0) {
                 s.used--;
+                if (profile.casterType === 'pact' && profile.pactSlots?.level === lvl) sc.pactUsed = s.used;
                 saveDmState();
                 renderInitiativeTab();
                 if (onSyncOtherTabs) onSyncOtherTabs();
@@ -996,7 +1395,25 @@ export function renderInitiativeTab() {
         });
     });
 
-    // Rolagens secretas (PC) e rolagens de atributos/ataques/dano (Monstro)
+    // Recuperar todos os espaços de magia do PC
+    container.querySelectorAll('[data-irecover-slots]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const idx = parseInt(btn.dataset.irecoverSlots, 10);
+            const pc = (state.party || []).find(p => p.id === init.entries[idx]?.refId);
+            if (!pc) return;
+            const { sc } = ensurePcSpellSlotsLocal(pc);
+            for (let lvl = 1; lvl <= 9; lvl++) {
+                if (sc.slots[lvl]) sc.slots[lvl].used = 0;
+            }
+            sc.pactUsed = 0;
+            saveDmState();
+            renderInitiativeTab();
+            if (onSyncOtherTabs) onSyncOtherTabs();
+            showToast(`🔮 Espaços de magia de <strong>${esc(pc.name)}</strong> recuperados!`, 2600);
+        });
+    });
+
+    // Rolagens secretas (PC) e rolagens de atributos/ataques/dano (Monstro) — todas discretas no Painel
     container.querySelectorAll('[data-iroll-formula]').forEach(btn => {
         btn.addEventListener('click', () => {
             rollDice(btn.dataset.irollLabel, btn.dataset.irollFormula);

@@ -25,8 +25,10 @@ const updaterState = {
     message: ''
 };
 
+// Trava de instância única (reabre a janela da bandeja se o painel já estiver aberto)
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
+    isQuitting = true;
     app.quit();
 } else {
     app.on('second-instance', () => showMainWindow());
@@ -280,6 +282,7 @@ async function handleWindowControl(body = {}) {
 }
 
 async function boot() {
+    if (!gotLock) return;
     const dataDir = getDataDir();
 
     try {
@@ -292,10 +295,14 @@ async function boot() {
             onControl: handleWindowControl
         });
     } catch (err) {
+        const isPortBusy = err?.code === 'EADDRINUSE' || String(err?.message || '').includes('EADDRINUSE');
         dialog.showErrorBox(
-            'Erro ao iniciar servidor local',
-            `Não foi possível abrir a porta ${PORT}.\nDetalhe: ${err.message}`
+            isPortBusy ? 'Painel do Mestre já está aberto' : 'Erro ao iniciar servidor local',
+            isPortBusy
+                ? `Já existe uma instância rodando na porta ${PORT} (verifique os ícones ocultos perto do relógio ou pressione Alt+M).`
+                : `Não foi possível abrir a porta ${PORT}.\nDetalhe: ${err.message}`
         );
+        isQuitting = true;
         app.quit();
         return;
     }
@@ -347,7 +354,9 @@ async function boot() {
     }
 }
 
-app.whenReady().then(boot);
+if (gotLock) {
+    app.whenReady().then(boot);
+}
 
 app.on('before-quit', () => {
     isQuitting = true;
